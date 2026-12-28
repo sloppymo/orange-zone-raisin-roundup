@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.HOME+'/.codex/skills/develop-web-game/node_modules/playwright');
+(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--mute-audio']});
+const page=await browser.newPage({viewport:{width:1024,height:896}});const errors=[],failed=[];page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',r=>failed.push(r.url()));
+await page.goto('file://'+path.resolve('index.html'));await page.waitForFunction(()=>!!window.render_game_to_text);await page.waitForTimeout(600);
+const out='/tmp/orange-dot-smoke';fs.mkdirSync(out,{recursive:true});const state=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));const step=(ms=100)=>page.evaluate(ms=>window.advanceTime(ms),ms);const press=async(key,ms=100)=>{await page.keyboard.down(key);await step(ms);await page.keyboard.up(key);await step(40);};
+await step();assert.equal((await state()).mode,'title');await page.locator('canvas').screenshot({path:out+'/01-title.png'});
+await press('Enter');assert.equal((await state()).mode,'mission');await page.locator('canvas').screenshot({path:out+'/02-mission.png'});
+await press('Enter');assert.equal((await state()).mode,'select');await page.locator('canvas').screenshot({path:out+'/03-select.png'});
+await press('Enter');assert.equal((await state()).mode,'play');await page.locator('canvas').screenshot({path:out+'/04-gate.png'});
+await press('ArrowRight',2400);const p=await state();assert(p.player.x>120);await page.locator('canvas').screenshot({path:out+'/05-fight.png'});
+await press('Enter');assert.equal((await state()).mode,'pause');await press('ArrowRight');await press('Enter');let c=await state();assert.equal(c.active,'CROC');assert.equal(c.mode,'play');await step(400);await page.locator('canvas').screenshot({path:out+'/06-bark.png'});
+const colors=await page.evaluate(()=>{const c=document.querySelector('canvas');let d=c.getContext('2d').getImageData(0,0,256,224).data;let a=new Set();for(let i=0;i<d.length;i+=4)a.add('#'+[d[i],d[i+1],d[i+2]].map(x=>x.toString(16).padStart(2,'0')).join(''));return [...a]});const palette=new Set(Object.values(JSON.parse(fs.readFileSync('assets/palette.json','utf8'))));assert.deepEqual(colors.filter(x=>!palette.has(x)),[]);assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);
+console.log('OFFLINE CHROME SMOKE PASS',JSON.stringify({mode:c.mode,active:c.active,paletteColors:colors.length,errors,failed,shots:out}));await browser.close();})().catch(e=>{console.error(e);process.exit(1)});

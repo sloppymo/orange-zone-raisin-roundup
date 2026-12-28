@@ -1,0 +1,140 @@
+from pix import Actor
+import zed as Z
+# Rotter: the concept's skull-faced shambler in torn brown rags, bare shins. 24 px tall; Anklebite is a low lunge.
+# body: r rag 17, R dark rag 07, w bone 37 | kit: k black
+C=dict(r=(0,'17'),R=(0,'07'),w=(0,'37'),k=(1,'0F'))
+def rags(t):
+    out=[]
+    for j,l in enumerate(t.strip('\n').split('\n')):
+        out.append(l.replace('z','r').replace('y','R') if j<4 else l.replace('z','w').replace('y','w' if j>5 else 'R'))
+    return '\n'.join(out)
+L1,L2,L3,L4=map(rags,(Z.L1,Z.L2,Z.L3,Z.L4))
+SK='''
+.wwwwww.
+wwwwwwww
+wwkkwkkw
+wwkkwkkw
+.wwwwwww
+..wwwkw.
+..kkkkk.
+..wwwww.
+'''
+SK_OPEN='''
+.wwwwww.
+wwwwwwww
+wwkkwkkw
+wwkkwkkw
+.wwwwwww
+..wkwkw.
+..kkkkk.
+..kkkkk.
+..wkwkw.
+..wwww..
+'''
+TORSO='''
+......rrrr...
+....rrrrRrr..
+...rrRrrkrrr.
+..rrrkrrRrrr.
+.rrRkrRrrkrr.
+.rrkRrrRrrr..
+.rRkrrkrrR...
+.rr.RrrRrr...
+.rR.rrRrrr...
+.r..RrrrRr...
+..r.r.RR.r...
+'''
+ARMS='''
+rrr..........
+Rrrrr.....w..
+..RrrwwwwwwwW
+....RkwwwkwW.
+.........w.w.
+'''.replace('W','w')
+ARMS2='''
+rrr.........
+Rrrr........
+.Rrrwwww.w..
+...Rkwwwwwww
+.......wkww.
+........w.w.
+'''
+ARMS_OPEN='''
+.........w.w
+........wwww
+.......wwww.
+.....rwww...
+...rrrwk....
+rrrrrR......
+Rrrr........
+'''
+ARMS_LIMP='''
+rrr..
+Rrr..
+.Rrr.
+..ww.
+..ww.
+..www
+..w.w
+'''
+CROUCH='''
+....RRrrrr...
+...RRRrrrrr..
+..RRR..krrr..
+.RRk...rrr...
+RwwwR..ww....
+ww.....www...
+'''
+LOW='''
+.....................rrr.
+...............rrrr.rrrrr
+............rrrrRrrrrRrrr
+w.......RRrrrRkrrrRkrrrRr
+wwwwwwRRRrRkrrrRrrrrkrrr.
+.wwwwwwRRkrRrrkrrRrrrk...
+w..ww.w.r.R.r..r.R.......
+'''
+ARM1='''
+rr........
+rrrr......
+.Rrrww..w.
+...kwwwwww
+......w.w.
+'''
+FALL='''
+.....wwwwww....
+....wwwwwwww...
+....wwwkkwkk...
+....wwwkkwkk...
+.....wwwwwww...
+......kkkkk....
+..rrrrwwwww....
+.rrRrrRrr......
+.rrkrrrRrr.....
+rrRrrkrrrrww...
+rRrrRrrrR.www..
+RRRRrrrrrr.....
+RwwRRR..rrrwww.
+wwwwww....wwwww
+'''
+DEAD='''
+.www.....................
+wwwwwk..rrrr.............
+wkkwww.rrRrrrrRrr........
+wkkwkwrrkrrRkrrrrRwwww..w
+.wwwkwrRrrrkrrRrrRRwwwwww
+..wwwwwwRrrRrrrRrRwwwwwww
+'''
+def pose(legs,arms=ARMS,ax=3,ay=-16,head=SK,hx=2,hy=-24,tx=-7,ty=-18,lx=-6,dx=0,dy=0):
+    h=len(legs.strip('\n').split('\n')); return [(legs,lx,-h),(TORSO,tx+dx,ty+dy),(head,hx+dx,hy+dy),(arms,ax+dx,ay+dy)]
+def low(head=SK_OPEN,hx=8,hy=-13,ax=12,dx=0): return [(LOW,-14+dx,-7),(head,hx+dx,hy),(ARM1,ax+dx,-5)]
+rotter=Actor('rotter',C,24);A=rotter.add
+D=dict(cell=(40,32),anchor=(18,31)); W=dict(cell=(48,32),anchor=(20,31))
+A('idle',[(pose(L2,lx=-5),36),(pose(L2,ARMS2,lx=-5,dy=1),30)],loop=True,**D)
+A('walk',[(pose(L1),14),(pose(L2,ARMS2,lx=-5,dy=1),14),(pose(L3),14),(pose(L4,ARMS2,lx=-5,dy=1),14)],loop=True,**D)
+A('wind',[(pose(CROUCH,ARMS_OPEN,2,-20,SK_OPEN,1,-24,dy=2),8),(pose(CROUCH,ARMS_OPEN,1,-20,SK_OPEN,0,-24,dy=5,dx=-2),12)],**D)
+A('attack',[(low(),4),(low(SK,8,-11,dx=1),12)],**W)
+A('latch',[(low(SK,8,-11),14),(low(SK,7,-12),14)],loop=True,**W)
+A('recover',[(pose(CROUCH,ARMS_LIMP,2,-15,dy=4),16),(pose(L4,ARMS_LIMP,2,-15,lx=-5,dy=1),14)],**D)
+A('hurt',[(pose(L4,ARMS_OPEN,-3,-20,SK_OPEN,-2,-24,tx=-8,lx=-5),8)],**D)
+A('death',[(pose(L4,ARMS_LIMP,1,-15,SK_OPEN,-2,-24,tx=-8,lx=-5),8),([(FALL,-8,-14)],12),([(DEAD,-12,-6)],24)],**D)
