@@ -4,8 +4,32 @@ const C=window.OrangeCore,canvas=document.querySelector("#game"),ctx=canvas.getC
 let s=C.create(), keys={}, manual=false,muted=false,acc=0,last=0,step=1000/60, audio=null;const clips={};const playing=new Set();let wind=null,victoryMusic=null,padWasActive=false,audioBlocked=false,windBusy=false,legacyPadIndex=null;
 const bindings={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyX:"jump",Space:"jump",KeyZ:"attack",Enter:"start",Escape:"start",Digit1:"select0",Digit2:"select1",Digit3:"select2",Digit4:"select3"};
 const controls=document.querySelector("#release-controls"),soundButton=document.querySelector("#enable-sound"),fullButton=document.querySelector("#fullscreen");
-function resize(){const room=Math.max(1,innerHeight-(controls?.offsetHeight||0));const fit=Math.min(innerWidth/256,room/224),scale=fit>=1?Math.floor(fit):fit;canvas.style.width=256*scale+"px";canvas.style.height=224*scale+"px";ctx.imageSmoothingEnabled=false;}
-addEventListener("resize",resize);document.addEventListener("fullscreenchange",resize);resize();
+const shell=document.querySelector("#shell"),gameFrame=document.querySelector("#game-frame"),touchLeft=document.querySelector("#touch-left"),touchRight=document.querySelector("#touch-right"),dpad=document.querySelector("#dpad"),touchSound=document.querySelector("#touch-sound");
+const touchMode=!/[?#&]touch=0(?:&|$)/.test(location.href)&&(/[?#&]touch(?:=1)?(?:&|$)/.test(location.href)||/(iPhone|iPad|iPod|Android.*Mobile)/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&(matchMedia("(pointer:coarse)").matches||matchMedia("(hover:none)").matches)));
+const touchHeld=new Map(),touchPulse=new Map();
+if(touchMode){shell?.classList.add("touch");if(touchLeft)touchLeft.hidden=false;if(touchRight)touchRight.hidden=false;}
+function resize(){const room=touchMode?Math.max(1,gameFrame?.clientHeight||innerHeight):Math.max(1,innerHeight-(controls?.offsetHeight||0));const width=touchMode?Math.max(1,gameFrame?.clientWidth||innerWidth):innerWidth;const fit=Math.min(width/256,room/224),scale=touchMode?fit:fit>=1?Math.floor(fit):fit;canvas.style.width=256*scale+"px";canvas.style.height=224*scale+"px";ctx.imageSmoothingEnabled=false;}
+addEventListener("resize",resize);document.addEventListener("fullscreenchange",resize);if(touchMode)window.visualViewport?.addEventListener("resize",resize);resize();
+function touchKeys(){const held=new Set();for(const value of touchHeld.values())for(const k of value)held.add(k);return held;}
+function touchPaint(){if(!touchMode)return;const held=touchKeys();for(const el of shell.querySelectorAll("[data-dir], [data-action]")){const ks=(el.dataset.dir||el.dataset.action).split(" ");el.classList.toggle("pressed",ks.every(k=>held.has(k)));}}
+function touchClear(){touchHeld.clear();touchPulse.clear();touchPaint();}
+function touchRelease(e,cancel=false){if(!touchHeld.has(e.pointerId))return;touchHeld.delete(e.pointerId);if(cancel)touchPulse.delete(e.pointerId);touchPaint();}
+function touchStart(e,el,ks){e.preventDefault();if(!audio||audioBlocked){unlock();oneShot("select-ok");}try{el.setPointerCapture(e.pointerId);}catch(_){}touchHeld.set(e.pointerId,ks);touchPulse.set(e.pointerId,ks);touchPaint();}
+function direction(e){const r=dpad.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);if(Math.abs(x)>1.4||Math.abs(y)>1.4)return [];const a=[];if(x<-.29)a.push("left");if(x>.29)a.push("right");if(y<-.29)a.push("up");if(y>.29)a.push("down");return a;}
+if(touchMode&&dpad){
+ dpad.addEventListener("pointerdown",e=>touchStart(e,dpad,direction(e)));
+ dpad.addEventListener("pointermove",e=>{if(touchHeld.has(e.pointerId)){const ks=direction(e);touchHeld.set(e.pointerId,ks);if(touchPulse.has(e.pointerId))touchPulse.set(e.pointerId,ks);touchPaint();}});
+ for(const el of shell.querySelectorAll("[data-action]"))el.addEventListener("pointerdown",e=>touchStart(e,el,[el.dataset.action]));
+ for(const el of [dpad,...shell.querySelectorAll("[data-action]")]){
+  el.addEventListener("pointerup",e=>touchRelease(e));
+  el.addEventListener("pointercancel",e=>touchRelease(e,true));
+  el.addEventListener("lostpointercapture",e=>touchRelease(e,true));
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+ }
+ // Release all fingers on page navigation, orientation change or loss of focus.
+ addEventListener("orientationchange",touchClear);addEventListener("pagehide",touchClear);
+ touchSound?.addEventListener("click",()=>{muted=!muted;s.muted=muted;touchSound.textContent=muted?"SOUND OFF":"SOUND ON";if(muted)silence();else{unlock();oneShot("select-ok");}});
+}
 function fullscreen(){return document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();}
 if(fullButton){fullButton.hidden=!document.fullscreenEnabled;fullButton.addEventListener("click",()=>{Promise.resolve(fullscreen()).catch(()=>{}).finally(()=>canvas.focus({preventScroll:true}));});document.addEventListener("fullscreenchange",()=>{fullButton.textContent=document.fullscreenElement?"Exit fullscreen":"Fullscreen";});}
 if(soundButton)soundButton.addEventListener("click",()=>{muted=false;s.muted=false;unlock();oneShot("select-ok");canvas.focus({preventScroll:true});});
@@ -13,9 +37,9 @@ function unlock(){audioBlocked=false;try{if(!audio)audio=new (window.AudioContex
 addEventListener("keydown",e=>{if(e.target instanceof HTMLButtonElement)return;if(e.code==="KeyM"&&!e.repeat){muted=!muted;s.muted=muted;if(muted)silence();return;}if(e.code==="KeyF"&&!e.repeat){e.preventDefault();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{});return;}if(bindings[e.code]){e.preventDefault();if(e.repeat&&bindings[e.code]==="start")return;keys[bindings[e.code]]=true;if(!e.repeat)unlock();}});
 addEventListener("keyup",e=>{if(bindings[e.code]){if(!(e.target instanceof HTMLButtonElement))e.preventDefault();keys[bindings[e.code]]=false;}});
 function silence(){for(const el of playing)el.pause();playing.clear();victoryMusic=null;if(wind)wind.pause();}
-addEventListener("blur",()=>{keys={};});document.addEventListener("visibilitychange",()=>{if(document.hidden){keys={};last=0;acc=0;silence();}});
+addEventListener("blur",()=>{keys={};touchClear();});document.addEventListener("visibilitychange",()=>{if(document.hidden){keys={};touchClear();last=0;acc=0;silence();}});
 const early=/[?#&]early-jump\b/.test(location.href);
-function input(){let i={...keys};if(early)i.early=true;let pads=[];try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p&&p.connected!==false);}catch(_){}
+function input(){let i={...keys};if(touchMode){for(const k of touchKeys())i[k]=true;for(const value of touchPulse.values())for(const k of value)i[k]=true;touchPulse.clear();}if(early)i.early=true;let pads=[];try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p&&p.connected!==false);}catch(_){}
  const activePad=p=>p.buttons?.some(q=>q?.pressed)||(p.axes||[]).slice(0,2).some(x=>Math.abs(x)>.45);
  const standard=pads.filter(p=>p.mapping==="standard");let pad=null;
  if(standard.length){legacyPadIndex=null;pad=standard.find(activePad)||standard[0];}
