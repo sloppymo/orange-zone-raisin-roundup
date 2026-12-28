@@ -1,0 +1,50 @@
+(function(){
+"use strict";
+const C=window.OrangeCore,canvas=document.querySelector("#game"),ctx=canvas.getContext("2d",{alpha:false});
+let s=C.create(), keys={}, manual=false,muted=false,acc=0,last=0,step=1000/60, audio=null;const clips={};const playing=new Set();let wind=null,victoryMusic=null,padWasActive=false,audioBlocked=false,windBusy=false,legacyPadIndex=null;
+const bindings={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyX:"jump",Space:"jump",KeyZ:"attack",Enter:"start",Escape:"start",Digit1:"select0",Digit2:"select1",Digit3:"select2",Digit4:"select3"};
+const controls=document.querySelector("#release-controls"),soundButton=document.querySelector("#enable-sound"),fullButton=document.querySelector("#fullscreen");
+function resize(){const room=Math.max(1,innerHeight-(controls?.offsetHeight||0));const fit=Math.min(innerWidth/256,room/224),scale=fit>=1?Math.floor(fit):fit;canvas.style.width=256*scale+"px";canvas.style.height=224*scale+"px";ctx.imageSmoothingEnabled=false;}
+addEventListener("resize",resize);document.addEventListener("fullscreenchange",resize);resize();
+function fullscreen(){return document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();}
+if(fullButton){fullButton.hidden=!document.fullscreenEnabled;fullButton.addEventListener("click",()=>{Promise.resolve(fullscreen()).catch(()=>{}).finally(()=>canvas.focus({preventScroll:true}));});document.addEventListener("fullscreenchange",()=>{fullButton.textContent=document.fullscreenElement?"Exit fullscreen":"Fullscreen";});}
+if(soundButton)soundButton.addEventListener("click",()=>{muted=false;s.muted=false;unlock();oneShot("select-ok");canvas.focus({preventScroll:true});});
+function unlock(){audioBlocked=false;try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});}catch(_){}}
+addEventListener("keydown",e=>{if(e.target instanceof HTMLButtonElement)return;if(e.code==="KeyM"&&!e.repeat){muted=!muted;s.muted=muted;if(muted)silence();return;}if(e.code==="KeyF"&&!e.repeat){e.preventDefault();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{});return;}if(bindings[e.code]){e.preventDefault();if(e.repeat&&bindings[e.code]==="start")return;keys[bindings[e.code]]=true;if(!e.repeat)unlock();}});
+addEventListener("keyup",e=>{if(bindings[e.code]){if(!(e.target instanceof HTMLButtonElement))e.preventDefault();keys[bindings[e.code]]=false;}});
+function silence(){for(const el of playing)el.pause();playing.clear();victoryMusic=null;if(wind)wind.pause();}
+addEventListener("blur",()=>{keys={};});document.addEventListener("visibilitychange",()=>{if(document.hidden){keys={};last=0;acc=0;silence();}});
+const early=/[?#&]early-jump\b/.test(location.href);
+function input(){let i={...keys};if(early)i.early=true;let pads=[];try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p&&p.connected!==false);}catch(_){}
+ const activePad=p=>p.buttons?.some(q=>q?.pressed)||(p.axes||[]).slice(0,2).some(x=>Math.abs(x)>.45);
+ const standard=pads.filter(p=>p.mapping==="standard");let pad=null;
+ if(standard.length){legacyPadIndex=null;pad=standard.find(activePad)||standard[0];}
+ else{pad=pads.find(p=>p.index===legacyPadIndex)||pads.find(p=>p.buttons?.some(q=>q?.pressed));legacyPadIndex=pad?.index??null;}if(pad){let b=k=>!!pad.buttons?.[k]?.pressed;const active=!!pad.buttons?.some(q=>q?.pressed);if(active&&!padWasActive&&(!audio||audio.state!=="running"||audioBlocked))unlock();padWasActive=active;i.left ||=b(14)||pad.axes?.[0]<-.45;i.right ||=b(15)||pad.axes?.[0]>.45;i.up ||=b(12)||pad.axes?.[1]<-.45;i.down ||=b(13)||pad.axes?.[1]>.45;i.jump ||=b(0);i.attack ||=b(2)||b(3);i.start ||=b(9);}else padWasActive=false;return i;}
+function cueName(e){
+ if(e==="kick-croc")return "attack-punch";if(e==="hunter-dodge")return "land";
+ if(e==="attack")return ["attack-diego","attack-croc",s.roster[2].pipe?"attack-phil":"attack-punch",s.roster[3].combo===0?"attack-clyde-2":"attack-clyde-1"][s.active];
+ return ({reload:"reload-croc",pull:"pull-clyde","boss-door":"door-lock","hunch-break":"scale-break"})[e]||e;
+}
+function clip(key){const source=window.OZ_ART?.sfx?.[key];if(!source)return null;const src=typeof source==="string"?source:source.src;if(typeof src!=="string")return null;
+ if(!clips[key]){const el=new Audio(src);el.preload="auto";el.volume=Math.min(1,.6*(typeof source.gain==="number"?source.gain:1));clips[key]=el;}return clips[key];}
+function onAudioError(e){if(e?.name==="NotAllowedError")audioBlocked=true;}
+function oneShot(key){if(audioBlocked||muted||document.hidden)return;const original=clip(key);if(!original||(playing.size>=18&&key!=="victory"))return;const el=original.cloneNode();el.volume=original.volume;playing.add(el);if(key==="victory"){if(victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);}victoryMusic=el;}let done=()=>{playing.delete(el);if(victoryMusic===el)victoryMusic=null;};el.addEventListener("ended",done,{once:true});el.addEventListener("error",done,{once:true});el.play().catch(e=>{onAudioError(e);done();});}
+function sound(events){
+ if(!audio||audioBlocked||muted||document.hidden){if(wind)wind.pause();return;}
+ for(const e of new Set(events.map(cueName)))oneShot(e);
+ if(s.mode==="play"){if(!wind){wind=clip("wind-loop");if(wind){wind.loop=true;wind.volume*=.8;}}if(wind&&wind.paused&&!windBusy){windBusy=true;wind.play().catch(onAudioError).finally(()=>{windBusy=false;});}}
+ else if(wind)wind.pause();
+}
+function tick(i=input()){const oldMode=s.mode,oldCursor=s.cursor,normalClear=oldMode==="victory"&&!s.endless;C.tick(s,normalClear?{...i,attack:false,jump:false}:i);if(normalClear){s.prev.attack=!!i.attack;s.prev.jump=!!i.jump;}if(oldMode==="victory"&&s.mode!=="victory"&&victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);victoryMusic=null;}window.OrangeRender.observe(s);const e=[...(s.events||[])];if(oldMode!==s.mode)e.push(({mission:"mission",pause:"pause",play:oldMode==="pause"?"unpause":"select-ok",gameover:"gameover",victory:"victory"})[s.mode]||"");if((s.mode==="select"||s.mode==="pause")&&oldCursor!==s.cursor)e.push("select-move");
+ if(s.bark&&s.bark.age>0&&s.bark.age<=s.bark.text.length*2&&s.bark.age%6===0&&!e.some(k=>k.startsWith("cue-")))e.push("bark-tick");
+ sound([...new Set(e.filter(Boolean))]);}
+function draw(){if(controls&&controls.hidden===(s.mode==="title")){controls.hidden=s.mode!=="title";resize();}window.OrangeRender.draw(ctx,s);}
+window.OrangeRender.ready.then(loaded=>{
+if(!loaded)return window.OrangeRender.showArtError(ctx);
+window.render_game_to_text=()=>JSON.stringify(C.textState(s));
+window.advanceTime=ms=>{manual=true;let count=Math.max(0,Math.round(Number(ms)/step));for(let j=0;j<count;j++)tick();draw();};
+function loop(now){if(!manual){if(!last)last=now;acc+=Math.min(100,now-last);last=now;while(acc>=step){tick();acc-=step;}}draw();requestAnimationFrame(loop);}
+canvas.addEventListener("pointerdown",e=>{canvas.focus();unlock();let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*256/r.width,y=(e.clientY-r.top)*224/r.height;if((s.mode==="select"||s.mode==="pause")&&y>=42&&y<=134){let k=Math.max(0,Math.min(3,Math.floor((x-7)/62)));tick({["select"+k]:true});tick({});}else if(s.mode!=="play"&&s.mode!=="death"){tick({start:true});tick({});}draw();});
+draw();requestAnimationFrame(loop);
+},()=>window.OrangeRender.showArtError(ctx));
+})();
