@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Orange Zone: an original 8-bit arcade raid. Collect three raisin stashes, defeat the Scalie and escape.">
 <link rel="icon" href="data:,">
 <title>Orange Zone — Farmyard Raid</title>
@@ -11,6 +11,29 @@
 html,body{margin:0;background:#000;color:#ffdba2;width:100%;height:100%;overflow:hidden;font:14px/1.4 monospace}
 body{display:grid;place-items:center}
 #shell{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column}
+#game-frame{display:grid;place-items:center;flex:none;min-width:0;min-height:0}
+.touch-panel[hidden]{display:none}
+#shell.touch{height:100%;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:6px;overflow:hidden;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#shell.touch #game-frame{grid-column:1/-1;grid-row:1;align-self:stretch;justify-self:stretch;overflow:hidden}
+#shell.touch #release-controls{display:none}
+.touch-panel{display:flex;align-items:center;justify-content:center;min-width:0;touch-action:none}
+#touch-left{grid-column:1;grid-row:2;justify-self:start}
+#touch-right{grid-column:2;grid-row:2;justify-self:end}
+#dpad{--unit:clamp(40px,12.5vw,52px);display:grid;grid-template-columns:repeat(3,var(--unit));grid-template-rows:repeat(3,var(--unit));gap:1px;padding:2px;background:#121812;border:2px solid #794100;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch-panel button{font:700 12px/1 monospace;color:#ffdba2;box-shadow:inset 0 -3px #503000;background:#1a2420;border:2px solid #794100;border-radius:5px;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:0}
+#dpad button{font:700 23px/1 monospace;background:#34452b;border-color:#794100;display:grid;place-items:center}
+#dpad .corner{background:#18251c;color:#a2a2a2;border:1px solid #306141;font-size:14px}
+#dpad .center{background:#111a13;border:1px solid #306141;box-shadow:none;color:#797979}
+#dpad button.pressed,.touch-panel button.pressed{background:#c37100;border-color:#ffa200;color:#000;box-shadow:inset 0 2px #794100}
+#actions{display:grid;grid-template-columns:repeat(2,clamp(65px,20vw,91px));gap:5px}
+#actions .action{min-height:58px;background:#794100;border-color:#c37100}
+#actions .action strong{display:block;font-size:21px;color:#ffa200;margin-bottom:3px}
+#actions .action.pressed{background:#ffa200;color:#000}
+#actions .action.pressed strong{color:#000}
+#actions .small{min-height:44px;font-size:11px}
+#actions .sound{grid-column:1/-1;min-height:33px;background:#121812}
+@media(orientation:landscape){#shell.touch{grid-template-columns:clamp(124px,21vw,164px) minmax(0,1fr) clamp(134px,23vw,174px);grid-template-rows:minmax(0,1fr);align-items:stretch}#shell.touch #game-frame{grid-column:2;grid-row:1}#touch-left{grid-column:1;grid-row:1;align-self:end;justify-self:center;padding-bottom:8px}#touch-right{grid-column:3;grid-row:1;align-self:end;justify-self:center;padding-bottom:8px}#dpad{--unit:clamp(38px,5.6vw,50px)}#actions{grid-template-columns:repeat(2,clamp(59px,9.4vw,82px))}}
+
 canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;outline:0;background:#000;touch-action:none;flex:none}
 #game:focus-visible,button:focus-visible{outline:2px solid #ffa200;outline-offset:-2px}
 #release-controls{width:min(100%,1024px);padding:8px 12px 12px;text-align:center;border-top:1px solid #794100;flex:none}
@@ -25,13 +48,27 @@ canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;outli
 </head>
 <body>
 <main id="shell">
-<canvas id="game" width="256" height="224" aria-label="Orange Zone. Arrow keys move, climb and select. X jump, Z attack, Up and Z special, Enter start or pause. Standard gamepad supported." tabindex="0"></canvas>
+<div id="game-frame"><canvas id="game" width="256" height="224" aria-label="Orange Zone. Arrow keys move, climb and select. X jump, Z attack, Up and Z special, Enter start or pause. Standard gamepad and touchscreen supported." tabindex="0"></canvas></div>
 <section id="release-controls" aria-label="Controls and sound">
 <p>KEYBOARD · Arrows move / X jump / Z attack / Up + Z special / Enter start or pause</p>
 <p>GAMEPAD · D-pad or stick / Cross (A) jump / Square (X) attack / Up + attack special / Options (Menu) start or pause</p>
-<p><small>Choose Normal or Endless with Left / Right. F fullscreen · M mute. Keyboard or controller required.</small></p>
+<p><small>Choose Normal or Endless with Left / Right. F fullscreen · M mute. Keyboard, controller or touchscreen.</small></p>
 <button id="enable-sound" type="button">Enable sound</button><button id="fullscreen" type="button">Fullscreen</button>
 </section>
+<section id="touch-left" class="touch-panel" aria-label="Movement" hidden>
+<div id="dpad" role="group" aria-label="Touch directional pad">
+<button class="corner" data-dir="up left" aria-label="Up left" type="button">↖</button><button data-dir="up" aria-label="Up" type="button">▲</button><button class="corner" data-dir="up right" aria-label="Up right" type="button">↗</button>
+<button data-dir="left" aria-label="Left" type="button">◀</button><button class="center" aria-label="Neutral" type="button">●</button><button data-dir="right" aria-label="Right" type="button">▶</button>
+<button class="corner" data-dir="down left" aria-label="Down left" type="button">↙</button><button data-dir="down" aria-label="Down" type="button">▼</button><button class="corner" data-dir="down right" aria-label="Down right" type="button">↘</button>
+</div></section>
+<section id="touch-right" class="touch-panel" aria-label="Action controls" hidden>
+<div id="actions">
+<button class="action" data-action="attack" aria-label="Attack" type="button"><strong>B</strong>ATTACK</button>
+<button class="action" data-action="jump" aria-label="Jump" type="button"><strong>A</strong>JUMP</button>
+<button class="small" data-action="special" aria-label="Special attack" type="button">SPECIAL</button>
+<button class="small" data-action="start" aria-label="Start or pause" type="button">START / PAUSE</button>
+<button id="touch-sound" class="sound" type="button" aria-label="Toggle game sound">SOUND ON</button>
+</div></section>
 </main>
 <script src="assets/oz-art.js"></script><script src="assets/oz-scenery.js"></script><script src="src/core.js"></script><script src="src/scenery.js"></script><script src="src/render.js"></script><script src="src/main.js"></script>
 </body>
