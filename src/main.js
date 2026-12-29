@@ -30,7 +30,19 @@ if(touchMode&&dpad){
  addEventListener("orientationchange",touchClear);addEventListener("pagehide",touchClear);
  touchSound?.addEventListener("click",()=>{muted=!muted;s.muted=muted;touchSound.textContent=muted?"SOUND OFF":"SOUND ON";if(muted)silence();else{unlock();oneShot("select-ok");}});
 }
-function fullscreen(){return document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();}
+const mobileFull=document.querySelector("#touch-fullscreen"),fullscreenHelp=document.querySelector("#fullscreen-help"),fullscreenHelpText=document.querySelector("#fullscreen-help-text");
+function fullActive(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function fullAvailable(){return !!((document.fullscreenEnabled&&document.documentElement.requestFullscreen)||(document.webkitFullscreenEnabled&&document.documentElement.webkitRequestFullscreen));}
+function standalone(){return !!(navigator.standalone||matchMedia("(display-mode: standalone)").matches);}
+function fullscreen(){if(fullActive()){const f=document.exitFullscreen||document.webkitExitFullscreen;return f?.call(document);}const el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;return f?.call(el);}
+function updateMobileFull(){if(!mobileFull)return;mobileFull.textContent=fullActive()?"EXIT FULL":"FULL SCREEN";mobileFull.setAttribute("aria-label",fullActive()?"Exit fullscreen":"Enter fullscreen");resize();}
+function showFullHelp(){
+ if(!fullscreenHelp)return;
+ touchClear();if(s.mode==="play"){tick({});tick({start:true});tick({});draw();}
+ fullscreenHelpText.textContent=standalone()?"You’re already playing in a standalone app window.":/iPhone|iPad|iPod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen. Open Orange Zone from your Home Screen to play without Safari’s address bar.":"This browser does not offer page fullscreen. Try opening the game directly in your browser instead of an in-app browser.";
+ fullscreenHelp.hidden=false;document.querySelector("#fullscreen-help-close")?.focus({preventScroll:true});
+}
+if(mobileFull){mobileFull.addEventListener("click",()=>{touchClear();if(!fullAvailable()&&!fullActive()){showFullHelp();return;}try{Promise.resolve(fullscreen()).catch(showFullHelp);}catch(_){showFullHelp();}});document.querySelector("#fullscreen-help-close")?.addEventListener("click",()=>{fullscreenHelp.hidden=true;mobileFull.focus({preventScroll:true});});document.addEventListener("fullscreenchange",updateMobileFull);document.addEventListener("webkitfullscreenchange",updateMobileFull);updateMobileFull();}
 if(fullButton){fullButton.hidden=!document.fullscreenEnabled;fullButton.addEventListener("click",()=>{Promise.resolve(fullscreen()).catch(()=>{}).finally(()=>canvas.focus({preventScroll:true}));});document.addEventListener("fullscreenchange",()=>{fullButton.textContent=document.fullscreenElement?"Exit fullscreen":"Fullscreen";});}
 if(soundButton)soundButton.addEventListener("click",()=>{muted=false;s.muted=false;unlock();oneShot("select-ok");canvas.focus({preventScroll:true});});
 function unlock(){audioBlocked=false;try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});}catch(_){}}

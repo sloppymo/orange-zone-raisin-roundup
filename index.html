@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="description" content="Orange Zone: an original 8-bit arcade raid. Collect three raisin stashes, defeat the Scalie and escape.">
 <link rel="icon" href="data:,">
 <title>Orange Zone — Farmyard Raid</title>
@@ -31,8 +33,39 @@ body{display:grid;place-items:center}
 #actions .action.pressed{background:#ffa200;color:#000}
 #actions .action.pressed strong{color:#000}
 #actions .small{min-height:44px;font-size:11px}
-#actions .sound{grid-column:1/-1;min-height:33px;background:#121812}
-@media(orientation:landscape){#shell.touch{grid-template-columns:clamp(124px,21vw,164px) minmax(0,1fr) clamp(134px,23vw,174px);grid-template-rows:minmax(0,1fr);align-items:stretch}#shell.touch #game-frame{grid-column:2;grid-row:1}#touch-left{grid-column:1;grid-row:1;align-self:end;justify-self:center;padding-bottom:8px}#touch-right{grid-column:3;grid-row:1;align-self:end;justify-self:center;padding-bottom:8px}#dpad{--unit:clamp(38px,5.6vw,50px)}#actions{grid-template-columns:repeat(2,clamp(59px,9.4vw,82px))}}
+#actions .sound,#actions .fullscreen{min-height:44px;background:#121812}
+#shell.touch{position:relative}
+#fullscreen-help{position:absolute;z-index:2;inset:8px;max-width:380px;max-height:max-content;margin:auto;padding:18px;color:#ffdba2;background:#141b16;border:2px solid #794100;border-radius:8px;font-size:14px;text-align:center}
+#fullscreen-help button{color:#ffdba2;background:#34452b;border:2px solid #794100;min-height:44px;padding:0 16px;font:inherit;border-radius:5px}
+/* Landscape: the screen has its own unobstructed well. Utility controls sit
+   at the upper outer edges; only the D-pad and A/B occupy the thumb area. */
+@media(orientation:landscape){
+ #shell.touch{--rail:clamp(112px,19vw,174px);--edge:max(8px,env(safe-area-inset-top));grid-template-columns:var(--rail) minmax(0,1fr) var(--rail);grid-template-rows:minmax(0,1fr);gap:4px;align-items:stretch}
+ #shell.touch #game-frame{grid-column:2;grid-row:1}
+ #touch-left,#touch-right{grid-row:1;align-self:end;justify-self:stretch;padding-bottom:clamp(10px,7dvh,27px)}
+ #touch-left{grid-column:1}#touch-right{grid-column:3}
+ #dpad{--unit:clamp(33px,min(5.8vw,18dvh),53px);gap:0;padding:0;background:transparent;border:0;filter:drop-shadow(0 3px 0 #080a08)}
+ #dpad button{border:0;border-radius:0;background:#303d30;box-shadow:inset 0 -3px #171e16;color:#d5dabf;font-size:clamp(17px,3vw,23px)}
+ #dpad [data-dir="up"]{border-radius:7px 7px 0 0}
+ #dpad [data-dir="left"]{border-radius:7px 0 0 7px}
+ #dpad [data-dir="right"]{border-radius:0 7px 7px 0}
+ #dpad [data-dir="down"]{border-radius:0 0 7px 7px}
+ #dpad .center{color:transparent;background:#303d30;border:0;box-shadow:none}
+ #dpad .corner{background:transparent;border:0;color:transparent;box-shadow:none}
+ #dpad .corner.pressed{background:#34452b;color:#ffa200;border-radius:6px}
+ #dpad button.pressed{background:#c37100;color:#fff2cc}
+ #actions{--face:clamp(49px,8.4vw,74px);grid-template-columns:repeat(2,var(--face));column-gap:4px;align-items:end;min-height:calc(var(--face) + 20px)}
+ #actions .action{width:var(--face);height:var(--face);min-height:0;border-radius:50%;background:#6a281c;border:2px solid #b46f38;box-shadow:0 4px #28150f,inset 0 2px #ac5c36,inset 0 -5px #401a14;font-size:9px;color:#ffdba2}
+ #actions .action strong{font-size:clamp(21px,3.3vw,29px);margin-bottom:1px;color:#ffe0a4}
+ #actions [data-action="jump"]{transform:translateY(-18px)}
+ #actions .action.pressed{background:#f4b34b;box-shadow:0 1px #28150f,inset 0 2px #a2601c;color:#23120b}
+ #actions .action.pressed strong{color:#23120b}
+ #actions .small,#actions .sound,#actions .fullscreen{position:absolute;top:var(--edge);width:48px;height:44px;min-height:44px;border:1px solid #4b563e;border-radius:6px;background:#161c16;color:#bfc5ac;box-shadow:none;font-size:9px;line-height:1.15}
+ #actions [data-action="start"]{right:max(8px,env(safe-area-inset-right))}
+ #actions [data-action="special"]{right:calc(max(8px,env(safe-area-inset-right)) + 52px)}
+ #actions .sound{left:max(8px,env(safe-area-inset-left))}
+ #actions .fullscreen{left:calc(max(8px,env(safe-area-inset-left)) + 52px)}
+}
 
 canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;outline:0;background:#000;touch-action:none;flex:none}
 #game:focus-visible,button:focus-visible{outline:2px solid #ffa200;outline-offset:-2px}
@@ -67,8 +100,13 @@ canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;outli
 <button class="action" data-action="jump" aria-label="Jump" type="button"><strong>A</strong>JUMP</button>
 <button class="small" data-action="special" aria-label="Special attack" type="button">SPECIAL</button>
 <button class="small" data-action="start" aria-label="Start or pause" type="button">START / PAUSE</button>
-<button id="touch-sound" class="sound" type="button" aria-label="Toggle game sound">SOUND ON</button>
+<button id="touch-sound" class="sound" type="button" aria-label="Toggle game sound">SOUND ON</button><button id="touch-fullscreen" class="fullscreen" type="button" aria-label="Enter fullscreen">FULL SCREEN</button>
 </div></section>
+<div id="fullscreen-help" role="dialog" aria-labelledby="fullscreen-help-title" hidden>
+<strong id="fullscreen-help-title">Fullscreen on your phone</strong>
+<p id="fullscreen-help-text">Your browser does not support fullscreen for web pages.</p>
+<button id="fullscreen-help-close" type="button">OK</button>
+</div>
 </main>
 <script src="assets/oz-art.js"></script><script src="assets/oz-scenery.js"></script><script src="src/core.js"></script><script src="src/scenery.js"></script><script src="src/render.js"></script><script src="src/main.js"></script>
 </body>
