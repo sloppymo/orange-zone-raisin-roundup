@@ -1,7 +1,7 @@
 /* Original Orange Zone arcade adaptation. Core runs in Node or browser. */
 (function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.OrangeCore=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
 "use strict";
-const W=256,H=224,HUD=32,PLAY=192,LEVEL=5376;
+const W=256,H=224,HUD=32,PLAY=192,LEVEL=5888,ARENA=LEVEL/W;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ROSTER=[
  {name:"DIEGO",full:"DIEGO",role:"FIELD MEDIC",hp:4,speed:1.50,jump:3.70,reach:20,damage:2,cool:15,color:"#5c94fc"},
@@ -20,44 +20,83 @@ const LADDERS=[];
 const screen=(n,x)=> (n-1)*256+x;
 function platform(n,a,b,y){PLATS.push([screen(n,a),screen(n,b),y]);}
 function ladder(n,x,top,bottom=GROUND){LADDERS.push({x:screen(n,x),top,bottom});}
-for(const n of [2,3,5,6,7,16,17,18,20]) {platform(n,104,147,128);platform(n,170,220,116);}
+// Heights are chosen for reach and for fairness: 128 is one hop for everybody, 116 is direct for Diego and Philippe and a
+// second step for Croc and Clyde, 104 is a ladder or a second step. Nothing stands 24 px above a Heavy or Scalie: from there
+// a rifle could reach them and they could never answer.
+for(const n of [2,3,5,7,16,18]){platform(n,104,147,128);platform(n,170,220,116);}
 platform(4,95,193,128);ladder(4,105,128);
-for(const n of [9,10,11,12,13,14,15]){platform(n,26,227,128);platform(n,79,205,104);ladder(n,100,104);ladder(n,202,104);}
+platform(6,88,188,128);
+platform(9,26,171,128);
+platform(10,26,118,128);platform(10,128,227,104);ladder(10,214,104);
+platform(11,36,132,104);ladder(11,50,104);
+platform(12,60,200,128);
+platform(13,26,227,128);platform(13,79,205,104);ladder(13,100,104);ladder(13,202,104);
+platform(14,26,227,128);
+platform(15,66,126,128);platform(15,140,227,104);ladder(15,152,104);
+platform(17,90,210,104);ladder(17,104,104);
 platform(19,20,236,104);ladder(19,44,104);ladder(19,213,104);
-platform(21,155,213,128);ladder(21,160,128);
+platform(20,40,90,128);platform(20,104,154,116);
+// The last stash stands on a two-step podium: the low step is inside Scalie's reach, the top is out of it both ways.
+platform(ARENA,138,214,140);platform(ARENA,156,200,116);
 const FLOORS=SEGMENTS.concat(PLATS).map(([a,b,y])=>({a,b,y,ground:y===GROUND}));
-const STASHES=[{x:screen(4,146),y:116},{x:screen(13,167),y:92},{x:screen(21,183),y:116}];
+const STASHES=[{x:screen(4,146),y:116},{x:screen(13,167),y:92},{x:screen(ARENA,178),y:104}];
 const CHECKS=[{x:24,at:0,gate:0},{x:screen(8,24),at:screen(8,24),gate:1},{x:screen(16,24),at:screen(16,24),gate:2}];
 const ENEMY_SEEDS=[];
 function spawn(n,kind,x,y=GROUND){ENEMY_SEEDS.push([kind,screen(n,x),y]);}
-spawn(2,"rotter",112);spawn(2,"rotter",211);spawn(3,"zed",145);
-spawn(4,"rotter",50);spawn(4,"rotter",134);spawn(4,"rotter",209);spawn(4,"zed",230);
-spawn(5,"zed",143);spawn(6,"zed",168);for(const x of [134,154,174])spawn(7,"zed",x);
-spawn(9,"hunter",190,128);spawn(10,"zed",218);spawn(11,"heavy",168,128);
-spawn(12,"rotter",143);spawn(13,"hunter",170,104);spawn(13,"hunter",223,128);
-spawn(14,"hunter",143);spawn(15,"hunter",148);spawn(15,"zed",193);spawn(15,"zed",222);
-for(const x of [126,146,166])spawn(16,"zed",x);
-spawn(17,"heavy",147);spawn(18,"zed",132);spawn(18,"shriek",186,116);
-spawn(19,"rotter",106,104);spawn(19,"rotter",177,104);spawn(21,"scalie",132);
-// Endless Raid adds curated, preplaced enemies in groups of three. Never create another gate Heavy or boss.
-const RAID_EXTRAS=[
- [2,"rotter",176,GROUND],[10,"hunter",85,128],[18,"zed",57,GROUND],
- [5,"zed",200,GROUND],[12,"hunter",180,104],[19,"rotter",220,GROUND],
- [3,"rotter",55,GROUND],[14,"zed",200,128],[20,"hunter",200,116],
- [6,"zed",107,GROUND],[9,"rotter",74,GROUND],[17,"zed",69,GROUND],
- [4,"zed",80,GROUND],[15,"shriek",128,128],[18,"rotter",122,128],
- [7,"rotter",62,GROUND],[13,"zed",85,128],[20,"shriek",122,128]
-].map(([n,k,x,y])=>[k,screen(n,x),y]);
+// The yard: one new idea per screen, then the first crowd.
+spawn(2,"rotter",112);spawn(2,"rotter",211);           // a slow body on open ground, twice
+spawn(3,"zed",206);                                    // the first thrower, past the gap, with room to read the rib
+spawn(4,"rotter",172,128);spawn(4,"zed",226);          // raisins upstairs, ribs down the hallway
+spawn(5,"rotter",128);spawn(5,"zed",196);              // a body in front of a thrower: hop the rib, mind the landing
+spawn(6,"hunter",168);                                 // the first Hunter, alone
+spawn(7,"rotter",140);spawn(7,"zed",158);           // a close pair: learn to respond to a rib behind a body
+// The silos: every screen has two lanes and a different reason to pick one.
+spawn(9,"zed",242);                                    // a pit with ribs coming across; the pipe overhead is the calm way over
+spawn(10,"rotter",150);spawn(10,"shriek",186,104);     // the first Shrieker, out of reach above a fight
+spawn(11,"heavy",176);                                 // open floor, nothing to snipe from
+spawn(13,"hunter",136);spawn(13,"shriek",186,104);     // the Hunter leaps through the pipe walk; the Shrieker sits on the raisins
+spawn(14,"rotter",150);spawn(14,"zed",208,128);        // low road is a brawl, high road is a firing line
+spawn(15,"hunter",124);spawn(15,"zed",196);            // ribs ask for a hop, the Hunter punishes the same hop twice
+// The barn: known pieces, less room.
+spawn(16,"rotter",172);for(const x of [190,208])spawn(16,"zed",x);        // the mob at the door, with a clear landing after the pit
+spawn(17,"heavy",164);spawn(17,"shriek",184,104);      // silence the loft first, or fight the Heavy weakened
+spawn(19,"rotter",150,104);spawn(19,"hunter",168);     // a guarded meal upstairs, a quicker and meaner way below
+spawn(20,"shriek",130,116);spawn(20,"hunter",182);spawn(20,"zed",228);   // everything small at once
+for(const x of [130,148,166])spawn(21,"rotter",x);     // the harvest: a tight row to cut down after the exam
+spawn(ARENA,"scalie",132);
+// Endless Raid. A call-up is three foes, one for each part of the farm, and each one turns a known encounter into a new question.
+// Rounds 2 to 7 add the first six in order, so the quiet screens fill up one by one. From round 8 the raid draws a different
+// hand from all twelve every round, instead of repeating one line-up with more health. The same round is always the same raid.
+// Never another gate Heavy or boss; Hunters only on open ground, clear of the pits.
+const CALL_UPS=[
+ [[6,"zed",232],[12,"zed",186],[18,"rotter",84]],
+ [[3,"rotter",158],[14,"shriek",112,128],[17,"rotter",60]],
+ [[2,"zed",242],[10,"hunter",84],[21,"shriek",206]],
+ [[5,"hunter",236],[15,"rotter",162],[19,"shriek",190,104]],
+ [[7,"shriek",190,116],[13,"zed",60,128],[18,"zed",212]],
+ [[4,"hunter",128],[8,"hunter",190],[22,"hunter",176]],
+ [[3,"shriek",190,116],[11,"shriek",92,104],[16,"shriek",204,116]],
+ [[2,"hunter",172],[12,"hunter",136],[21,"hunter",232]],
+ [[5,"zed",214],[14,"zed",166,128],[22,"zed",206]],
+ [[6,"rotter",116],[8,"rotter",164],[19,"rotter",96]],
+ [[4,"zed",146,128],[10,"zed",78,128],[18,"rotter",112]],
+ [[7,"rotter",92],[15,"shriek",192,104],[20,"rotter",84]]
+].map(trio=>trio.map(([n,k,x,y=GROUND])=>[k,screen(n,x),y]));
 const roundNumber=r=>Math.max(1,Math.min(9999,Math.floor(Number(r)||1)));
+function callUps(r){
+ // Five and twelve share no factor: the hand is new every round for twelve rounds, then comes back tougher.
+ const n=r<8?r-1:Math.min(9,6+Math.floor((r-7)/3)),first=r<8?0:(r-7)*5;
+ return Array.from({length:n},(_,i)=>CALL_UPS[(first+i)%CALL_UPS.length]).flat();
+}
 function raidEnemies(opts){
  const r=opts.endless?roundNumber(opts.round):1;
- const e=ENEMY_SEEDS.concat(RAID_EXTRAS.slice(0,Math.min(RAID_EXTRAS.length,(r-1)*3))).map(newEnemy);
- // Add crowd variety first; once formations are full, durability continues rising. Preserve all wind-up timings.
- const hpBonus=Math.floor((r-1)/3)+Math.max(0,r-7);
+ const e=ENEMY_SEEDS.concat(callUps(r)).map(newEnemy);
+ // Durability keeps its slow climb of one step every three rounds. Company, not health, carries the later rounds. All wind-up timings stay.
+ const hpBonus=Math.floor((r-1)/3);
  if(hpBonus)for(const x of e){const b=x.kind==="heavy"||x.kind==="scalie"?hpBonus*2:hpBonus;x.hp+=b;x.max+=b;}
  return e;
 }
-const PICKUPS=[{kind:"fruit",x:screen(4,174),y:116},{kind:"fruit",x:screen(11,177),y:92},{kind:"cig",x:screen(15,50),y:140},{kind:"fruit",x:screen(19,119),y:92},{kind:"mre",x:screen(19,226),y:92},{kind:"fruit",x:screen(20,174),y:140}];
+const PICKUPS=[{kind:"fruit",x:screen(4,174),y:116},{kind:"fruit",x:screen(11,114),y:92},{kind:"cig",x:screen(15,50),y:140},{kind:"fruit",x:screen(18,196),y:104},{kind:"mre",x:screen(19,122),y:92},{kind:"fruit",x:screen(22,120),y:140}];
 const TYPES={
  rotter:{hp:2,h:24,w:14,speed:.4,range:90,reach:12,wind:20,damage:1},
  zed:{hp:4,h:24,w:10,speed:.5,range:110,reach:16,wind:24,damage:1},
@@ -77,7 +116,13 @@ const ENEMY_MOVES={
  scalie:{key:"backhand",wind:34,cool:210,max:18,vert:18,damage:2,recover:54,wait:100}
 };
 // Combat 2. Croc: five rounds, then a short reload; planted rounds hit harder and come faster than rounds fired on the move.
-const GUN={mag:5,planted:{gap:11,damage:2},moving:{gap:20,damage:1},reload:72,reloadCig:44};
+// Range is set by the stance at the trigger pull: `life` is ticks of flight at 4.6 px, so planted rounds reach 128.8 px and walking rounds 92.
+const GUN={mag:5,planted:{gap:11,damage:2,life:28},moving:{gap:20,damage:1,life:20},reload:72,reloadCig:44};
+// Croc's planted range is longer than any foe's eyesight, so gunfire is what they answer. Only his rounds do this, and every
+// answer is an attack or stance they already had, with its full warning. alert: ticks a shot foe and its neighbours within
+// `near` keep coming from up to `notice` px. weave: a Hunter's second dodge may follow the first this closely. guard: how long
+// a Heavy sniped from beyond his own eyesight covers up before he charges.
+const GUNFIRE={alert:180,near:64,notice:160,weave:24,guard:45};
 // Clyde: a quick jab sets up a committed haymaker that carries him a few pixels forward. A lone punch is always the jab.
 const PUNCH={jab:{damage:1,cool:10,reach:18,stun:10},hay:{damage:4,cool:30,reach:22,stun:16,step:[2,2,1,1],commit:14},chain:55};
 // Philippe: a pipe that strikes someone tumbles on past them and cannot be caught until it lands.
@@ -136,7 +181,7 @@ function clampEnemyX(s,e,nx,isKb){
   else nx=Math.max(nx,Math.min(prevX,b.x+margin));
  }
  let lo=12,hi=LEVEL-12;
- if(e.kind==="scalie"&&(s.bossLocked||prevX>=screen(21,0))){lo=screen(21,22);hi=LEVEL-26;}
+ if(e.kind==="scalie"&&(s.bossLocked||prevX>=screen(ARENA,0))){lo=screen(ARENA,22);hi=LEVEL-26;}
  const cpLo=CHECKS[s.checkIndex].x-6;
  if(prevX>=cpLo)lo=Math.max(lo,cpLo);
  nx=clamp(nx,lo,hi);
@@ -167,17 +212,23 @@ function barriers(s){
  return bs.sort((a,b)=>a.x-b.x);
 }
 function bounds(s){
- const left=Math.max(9,CHECKS[s.checkIndex].x-10,s.bossLocked?screen(21,9):0);
+ const left=Math.max(9,CHECKS[s.checkIndex].x-10,s.bossLocked?screen(ARENA,9):0);
  const gate=barriers(s).find(b=>b.x>=left);
  return {left,right:gate?gate.x:LEVEL-9,gate};
 }
 function groundAt(x){return SEGMENTS.some(([a,b])=>x>=a&&x<b);}
 function onFloor(x){return SEGMENTS.find(([a,b])=>x>=a&&x<b);}
-function newEnemy([kind,x,y],i){return {id:i,kind,x,y,ground:y,vx:0,vy:0,face:-1,hp:TYPES[kind].hp,max:TYPES[kind].hp,armor:kind==="scalie"?12:0,maxArmor:kind==="scalie"?12:0,evade:kind==="hunter"?2:0,home:x,timer:0,mode:"idle",wait:45+i%19,cycle:240,moveCool:50+(i*37)%90,hit:0,stun:0,alive:true,hunchDamage:0,kbv:0,kbLoad:0,kbPoise:0,kbTick:-1,hitDir:0,hitKind:"",kbStrength:0};}
+function newEnemy([kind,x,y],i){return {id:i,kind,x,y,ground:y,vx:0,vy:0,face:-1,hp:TYPES[kind].hp,max:TYPES[kind].hp,armor:kind==="scalie"?12:0,maxArmor:kind==="scalie"?12:0,evade:kind==="hunter"?2:0,home:x,timer:0,mode:"idle",wait:45+i%19,cycle:240,moveCool:50+(i*37)%90,hit:0,stun:0,alive:true,hunchDamage:0,kbv:0,kbLoad:0,kbPoise:0,kbTick:-1,alertUntil:0,answerUntil:0,wovenAt:-999,coverAt:0,longRun:false,hitDir:0,hitKind:"",kbStrength:0};}
 function enemyMove(kind){return ENEMY_MOVES[kind];}
 const committed=e=>e.mode==="wind"||e.mode==="rush"||e.mode==="pounce";
+const alerted=(s,e)=>e.alertUntil>s.frame,answering=(s,e)=>e.answerUntil>s.frame;
+function hearGunfire(s,e){
+ if(GUNFIRE.alert)for(const q of s.enemies)if(q.alive&&q.ground===e.ground&&Math.abs(q.x-e.x)<=GUNFIRE.near)q.alertUntil=s.frame+GUNFIRE.alert;
+}
 function closeRisk(s,e){return Math.abs(e.x-s.p.x)<=DUEL.near&&Math.abs(e.y-s.p.y)<=54;}
 function allowCommit(s,e){
+ // While one foe makes a long run at the shooter, from its first warning tick, nothing else starts an attack.
+ if(s.enemies.some(q=>q!==e&&q.alive&&q.longRun&&committed(q)))return false;
  if(!closeRisk(s,e))return true;
  return !(s.commitGapUntil>s.frame)&&!s.enemies.some(q=>q!==e&&q.alive&&closeRisk(s,q)&&committed(q));
 }
@@ -192,14 +243,17 @@ function beginSpecialWind(s,e,key,ticks){
 }
 function canEnemyMove(s,e,dist,vertical){
  const m=enemyMove(e.kind);
- if(!m||e.wait!==0||e.moveCool>0||!allowCommit(s,e))return false;
+ const answer=answering(s,e);
+ if(!m||e.wait!==0||e.moveCool>0&&!answer||!allowCommit(s,e))return false;
+ if(answer&&s.enemies.some(q=>q!==e&&q.alive&&committed(q)))return false;
  if(e.kind==="shriek")return s.p.y<e.y-2&&s.p.y>e.y-54&&dist<=m.max;
  if(vertical>m.vert)return false;
  if(e.kind==="scalie")return dist<=m.max;
- return dist>=m.min&&dist<=m.max;
+ return dist>=m.min&&dist<=(answer?GUNFIRE.notice:m.max);
 }
 function beginEnemyMove(s,e,m){
  e.mode="wind";e.attackKind=m.key;e.strikeSpan=0;e.timer=e.kind==="scalie"&&e.shed?Math.max(24,m.wind-4):m.wind;e.vx=0;e.moveCool=m.cool;e.mob=false;
+ e.longRun=answering(s,e);
  s.event=e.kind==="scalie"?"cue-scalie-punch":"cue-"+e.kind;
  s.events.push(s.event,"enemy-move-"+m.key);
 }
@@ -218,7 +272,7 @@ function finishEnemyMove(s,e,m,dist,vertical){
   if(m.key==="backhand"&&e.shed&&e.parryAt!==s.frame){e.tailPending=true;e.timer=DUEL.tailGap;e.strikeSpan=DUEL.tailGap;}
   s.events.push("enemy-"+m.key);return;
  }
- e.mode="rush";e.timer=m.time;e.vx=e.face*m.speed;e.moveHit=false;
+ e.mode="rush";e.timer=e.longRun?Math.max(m.time,Math.ceil((dist-8)/m.speed)):m.time;e.vx=e.face*m.speed;e.moveHit=false;
  s.events.push("enemy-"+m.key);
 }
 function person(c){return {hp:c.hp,dead:false,mag:GUN.mag,burstShots:0,reload:0,bullet:0,chain:0,pipe:true,cooldown:0,triageUsed:false,guard:0,combo:0,special:0,ultUsed:false,cig:false,tenacious:false,cast:0,castKind:""};}
@@ -236,7 +290,13 @@ function enemyNear(s,e){return e.alive&&Math.abs(e.x-s.p.x)<240;}
 function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
  if(!e.alive||amount<=0)return;
  const dir=Math.sign(knock)||Math.sign(e.x-s.p.x)||s.p.face||1;
- if(e.kind==="hunter"&&e.evade>0&&e.mode!=="recover"){e.evade--;const from=e.x;e.x=clampEnemyX(s,e,e.x-e.face*24,true);s.effects.push({k:"dodge",x:from,to:e.x,y:e.y,t:12,face:e.face});s.events.push("hunter-dodge");e.mode="recover";e.timer=24;e.stun=18;return;}
+ const shotAt=weapon==="bullet",weaving=shotAt&&s.frame-e.wovenAt<GUNFIRE.weave;if(shotAt)hearGunfire(s,e);
+ if(e.kind==="hunter"&&e.evade>0&&(e.mode!=="recover"||weaving)){
+  e.evade--;const from=e.x;e.x=clampEnemyX(s,e,e.x-e.face*24,true);
+  // Slipping a round never carries it out of sight, and it comes back with its low rush.
+  if(shotAt&&GUNFIRE.weave){e.x=clamp(e.x,Math.min(from,s.camera+14),Math.max(from,s.camera+W-14));e.wovenAt=s.frame;e.answerUntil=s.frame+GUNFIRE.alert;}
+  s.effects.push({k:"dodge",x:from,to:e.x,y:e.y,t:12,face:e.face});s.events.push("hunter-dodge");e.mode="recover";e.timer=24;e.stun=18;return;
+ }
  const isProj=weapon==="bullet"||weapon==="pipe-throw";
  const fromFront=isProj?(-dir*e.face>0):((s.p.x-e.x)*e.face>0);
  if(e.kind==="heavy"&&e.mode==="guard"&&fromFront){
@@ -251,6 +311,7 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
    return;
   }
  }
+ const sniped=shotAt&&e.kind==="heavy"&&e.mode==="idle"&&fromFront&&GUNFIRE.guard>0&&!(e.coverAt>s.frame)&&Math.abs(s.p.x-e.x)>TYPES.heavy.range;
  // Earned recovery rewards a measured counter regardless of the hero.
  if(e.kind==="heavy"&&e.exhaustedUntil>s.frame&&weapon!=="punch2"&&weapon!=="pipe-throw")amount+=1;
  // An unarmored Scalie protects its front while waiting; open windows are
@@ -286,6 +347,8 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
  }else if(e.mode!=="wind"&&e.kind!=="scalie"){
   e.vx=knock;
  }
+ // The first long shot lands. He covers up for the rest of the burst, then comes for the shooter.
+ if(sniped&&e.alive){e.mode="guard";e.timer=GUNFIRE.guard;e.cycle=240;e.vx=0;e.guardHits=0;e.coverAt=s.frame+ENEMY_MOVES.heavy.cool;e.answerUntil=s.frame+GUNFIRE.alert;}
 }
 function frontTargets(s,reach){const p=s.p;return s.enemies.filter(e=>e.alive&&Math.abs(e.y-p.y)<22&&(e.x-p.x)*p.face>=-3&&(e.x-p.x)*p.face<reach+TYPES[e.kind].w/2).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x));}
 function shot(s,v,damage,kind="bullet",life=68){s.shots.push({x:s.p.x+s.p.face*8,y:s.p.y-12,v:s.p.face*v,damage,kind,t:life,enemy:false,hit:[]});}
@@ -326,7 +389,7 @@ function performAttack(s,input){
   // One round per pull while the button is held. Feet set and no direction held is planted fire.
   if(r.reload||r.readyDelay||r.bullet>0||r.mag<=0)return;
   const g=p.on&&!p.climb&&(!input.left===!input.right||p.crouch&&p.vx===0)?GUN.planted:GUN.moving;
-  delete p.attackKind;r.mag--;r.burstShots=GUN.mag-r.mag;r.bullet=g.gap;p.attack=7;shot(s,4.6,g.damage);s.event="attack";s.events?.push("attack");
+  delete p.attackKind;r.mag--;r.burstShots=GUN.mag-r.mag;r.bullet=g.gap;p.attack=7;shot(s,4.6,g.damage,"bullet",g.life);s.event="attack";s.events?.push("attack");
   if(r.mag===0){r.reload=r.cig?GUN.reloadCig:GUN.reload;notify(s,"RELOADING",r.reload);}
   return;
  }
@@ -476,7 +539,7 @@ function enemies(s){
    else if(e.wait===0&&canEnemyMove(s,e,dist,vertical))beginEnemyMove(s,e,enemyMove(e.kind));
    else if(e.kind==="hunter"&&e.wait===0&&dist<104&&dist>26&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=36;e.vx=0;s.event="cue-hunter";s.events.push(s.event);}
    else if(e.kind==="shriek"&&e.wait===0&&dist<125&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=40;e.vx=0;s.event="cue-shriek";s.events.push(s.event);}
-   else if(dist<t.range&&vertical<22){e.vx=dist>t.reach-2?dir*t.speed:0;}
+   else if(dist<(alerted(s,e)?Math.max(t.range,GUNFIRE.notice):t.range)&&vertical<22){e.vx=dist>t.reach-2?dir*t.speed:0;}
    else e.vx=0;
   }else if(e.mode==="wind"){
    e.vx=0;
@@ -502,7 +565,7 @@ function enemies(s){
    }
   }else if(e.mode==="hunch"){
    e.vx=0;if(--e.timer<=0){e.armor=Math.min(e.maxArmor,e.armor+6);e.mode="recover";e.timer=32;e.cycle=360;}
-  }else if(e.mode==="guard"){e.vx=0;if(--e.timer<=0){e.mode="idle";e.wait=30;}}
+  }else if(e.mode==="guard"){e.vx=0;if(--e.timer<=0){e.mode="idle";e.wait=answering(s,e)?0:30;}}
   else if(e.mode==="pounce"){
    if(dist<14&&vertical<(p.crouch?8:20)&&!e.stun)hurt(s,e.x,1,false,e);
    if(--e.timer<=0||e.vy>=0&&e.y>=e.ground){e.mode="recover";e.timer=30;e.vx=0;e.kbLoad=0;e.kbPoise=0;}
@@ -524,7 +587,7 @@ function enemies(s){
   }else if(e.mode==="recover"){e.vx*=.65;if(--e.timer<=0){
    if(e.shed&&e.tailPending&&dist<=60&&vertical<22&&allowCommit(s,e)){
     e.tailPending=false;beginSpecialWind(s,e,"tail",DUEL.tailWind);
-   }else{e.tailPending=false;e.mode="idle";e.wait=Math.max(e.wait,28);e.attackKind="";}
+   }else{e.tailPending=false;e.mode="idle";e.wait=answering(s,e)?0:Math.max(e.wait,28);e.attackKind="";}
   }}
   // Resolve after the attack-specific state transition, so even an armored
   // charge cannot overwrite a successful parry with its ordinary recovery.
@@ -535,12 +598,14 @@ function enemies(s){
    e.kbv=0;e.kbLoad=0;e.kbPoise=0;e.tailPending=false;
    if(e.kind==="heavy")openHeavy(s,e);
   }
+  // Starting any attack spends the answer, so the pause after it is the usual one.
+  if(committed(e))e.answerUntil=0;else e.longRun=false;
   if(wasCommitted&&wasNear&&!committed(e))s.commitGapUntil=Math.max(s.commitGapUntil||0,s.frame+DUEL.gap);
   let vxMove=e.vx;
   if(e.mode==="idle"&&Math.abs(e.kbv||0)>=COMBAT_PHYSICS.walkHold)vxMove=0;
   if(vxMove){
    const lx=clampEnemyX(s,e,e.x+vxMove,false);
-   if(lx===e.x&&e.mode!=="pounce")e.vx=0;else e.x=lx;
+   if(lx===e.x&&e.mode!=="pounce"){e.vx=0;if(e.longRun&&e.mode==="rush")e.timer=1;}else e.x=lx; // a long run ends where the footing does
   }
   if(e.kbv){
    const kx=clampEnemyX(s,e,e.x+e.kbv,true);
@@ -559,6 +624,8 @@ function updateShots(s){
   }else{
    for(const e of s.enemies){
     const t=TYPES[e.kind];
+    // Foes wholly off the screen are frozen, so Croc's rounds do not strike them either. The round still flies its full range.
+    if(q.kind==="bullet"&&(e.x+t.w/2+3<=s.camera||e.x-t.w/2-3>=s.camera+W))continue;
     if(e.alive&&!q.hit.includes(e.id)&&Math.abs(q.x-e.x)<t.w/2+3&&q.y+8>e.y-t.h&&q.y-8<e.y){
      // Rounds come faster than they used to, so each one holds a body for less time: the share of time stunned is unchanged.
      q.hit.push(e.id);hit(s,e,q.damage,Math.sign(q.v)*.8,q.kind==="pipe"?7:5,q.kind==="pipe"?"pipe-throw":"bullet");
@@ -610,7 +677,7 @@ function tick(s,input={}){
  updateShots(s);if(s.mode!=="play")return s;
  for(const e of s.effects)e.t--;s.effects=s.effects.filter(e=>e.t>0);
  // The camera is deliberately reversible, so dropped gear can be recovered.
- if(!s.bossLocked&&s.p.x>=screen(21,10)&&count(s)>=2){s.bossLocked=true;notify(s,"SCALIE! THE DOOR IS LOCKED",90);s.events.push("boss-door");}s.camera=s.bossLocked?LEVEL-W:clamp(Math.round(s.p.x-105),Math.max(0,CHECKS[s.checkIndex].x-24),LEVEL-W);
+ if(!s.bossLocked&&s.p.x>=screen(ARENA,10)&&count(s)>=2){s.bossLocked=true;notify(s,"SCALIE! THE DOOR IS LOCKED",90);s.events.push("boss-door");}s.camera=s.bossLocked?LEVEL-W:clamp(Math.round(s.p.x-105),Math.max(0,CHECKS[s.checkIndex].x-24),LEVEL-W);
  const boss=s.enemies.find(e=>e.kind==="scalie");
  if(s.p.x>LEVEL-25){
   if(count(s)===3&&!boss.alive){s.mode="victory";s.won=true;s.event="victory";s.events.push("victory");}
@@ -624,5 +691,5 @@ function textState(s){
  if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv,guard:!!s.guardActive,parryWindow:Math.max(0,(s.p.parryUntil||0)-s.frame+1)},camera:s.camera,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode,attack:e.attackKind||""})),shots:s.shots.filter(q=>q.t>0&&Math.abs(q.x-s.p.x)<180).map(q=>({kind:q.kind,x:+q.x.toFixed(1),y:+q.y.toFixed(1),v:+q.v.toFixed(2),enemy:!!q.enemy})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
  return o;
 }
-return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,DEFENSE,DUEL,COMBAT_PHYSICS,GUN,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
+return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,DEFENSE,DUEL,COMBAT_PHYSICS,GUN,GUNFIRE,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
 });
