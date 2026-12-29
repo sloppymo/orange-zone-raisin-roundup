@@ -17,6 +17,16 @@ function touchRelease(e,cancel=false){if(!touchHeld.has(e.pointerId))return;touc
 function touchStart(e,el,ks){e.preventDefault();if(!audio||audioBlocked){unlock();oneShot("select-ok");}try{el.setPointerCapture(e.pointerId);}catch(_){}touchHeld.set(e.pointerId,ks);touchPulse.set(e.pointerId,ks);touchPaint();}
 function direction(e){const r=dpad.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);if(Math.abs(x)>1.4||Math.abs(y)>1.4)return [];const a=[];if(x<-.29)a.push("left");if(x>.29)a.push("right");if(y<-.29)a.push("up");if(y>.29)a.push("down");return a;}
 if(touchMode&&dpad){
+ // iOS Safari can still interpret a rapid second tap as document zoom even
+ // when touch-action:none is set. Game controls are pointer-driven, so
+ // cancel native touch gestures here without removing pointer events.
+ // Leave click-driven utilities and the rest of the page zoomable.
+ const noTouchGesture=e=>{if(e.cancelable)e.preventDefault();};
+ for(const el of [canvas,dpad,...shell.querySelectorAll("[data-action]")]){
+  el.addEventListener("touchstart",noTouchGesture,{passive:false});
+  el.addEventListener("touchend",noTouchGesture,{passive:false});
+  el.addEventListener("dblclick",noTouchGesture);
+ }
  dpad.addEventListener("pointerdown",e=>touchStart(e,dpad,direction(e)));
  dpad.addEventListener("pointermove",e=>{if(touchHeld.has(e.pointerId)){const ks=direction(e);touchHeld.set(e.pointerId,ks);if(touchPulse.has(e.pointerId))touchPulse.set(e.pointerId,ks);touchPaint();}});
  for(const el of shell.querySelectorAll("[data-action]"))el.addEventListener("pointerdown",e=>touchStart(e,el,[el.dataset.action]));
