@@ -12,7 +12,7 @@ const ROSTER=[
 const GROUND=152;
 // Grounded Down uses the existing D-pad. A fresh press grants six simulation
 // ticks to parry; releasing, jumping, attacking or climbing ends the window.
-const DEFENSE={window:6,rearm:24,stagger:32,inv:12};
+const DEFENSE={window:6,rearm:24,stagger:32,inv:12,capacity:[3,3,3,4],rechargeGap:24};
 const DUEL={near:100,gap:14,guardWind:26,exhausted:40,shed:34,tailWind:26,tailGap:16,tailRecover:32};
 const SEGMENTS=[[0,610,GROUND],[630,2210,GROUND],[2230,2810,GROUND],[2830,3890,GROUND],[3910,4490,GROUND],[4510,LEVEL,GROUND]];
 const PLATS=[];
@@ -277,7 +277,7 @@ function finishEnemyMove(s,e,m,dist,vertical){
  e.mode="rush";e.timer=e.attackKind===SCALIE_CHARGE.key?m.time:e.longRun?Math.max(m.time,Math.ceil((dist-8)/m.speed)):m.time;e.vx=e.face*m.speed;e.moveHit=false;
  s.events.push("enemy-"+m.key);
 }
-function person(c){return {hp:c.hp,dead:false,mag:GUN.mag,burstShots:0,reload:0,bullet:0,chain:0,pipe:true,cooldown:0,triageUsed:false,guard:0,combo:0,special:0,ultUsed:false,cig:false,tenacious:false,cast:0,castKind:""};}
+function person(c){return {hp:c.hp,dead:false,mag:GUN.mag,burstShots:0,reload:0,bullet:0,chain:0,pipe:true,cooldown:0,triageUsed:false,guard:0,guardStamina:DEFENSE.capacity[ROSTER.indexOf(c)],guardRefillAt:0,combo:0,special:0,ultUsed:false,cig:false,tenacious:false,cast:0,castKind:""};}
 function newRun(index=0,day=12,opts={}){return {day,mode:"play",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,roster:ROSTER.map(person),active:index,cursor:index,p:{x:24,y:GROUND,vx:0,vy:0,face:1,on:true,inv:0,anim:0,attack:0,lunge:0,commit:0},checkIndex:0,camera:0,safeX:24,safeY:GROUND,tag:0,deathTimer:0,drag:0,weak:0,bossLocked:false,frame:0,elapsed:0,stashes:STASHES.map(s=>({...s,taken:false})),enemies:raidEnemies(opts),shots:[],effects:[],pipe:null,bonus:PICKUPS.map(b=>({...b,taken:false})),score:0,notice:"FIND THREE RAISIN STASHES",noticeT:140,prev:{},gameOver:false,won:false,deathCount:0,event:"",events:[],bossWait:0};}
 function create(day=12,opts={}){return {day,mode:"title",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,cursor:0,frame:0,prev:{},roster:ROSTER.map(person),active:0,event:""};}
 function alive(s,i){return !!s.roster[i]&&!s.roster[i].dead&&s.roster[i].hp>0;}
@@ -289,7 +289,7 @@ function notify(s,msg,t=105){s.notice=msg;s.noticeT=t;s.event=msg;
  const cue=msg.startsWith("RAISINS ")?"raisin":msg.startsWith("TRIAGE TEAM")?"triage":msg==="PIPE RECOVERED"?"pipe-pickup":msg==="RELOADING"?"reload":msg==="TOO QUIET..."||msg==="KNOCK KNOCK"?"checkpoint":msg.includes("+1 PIP")||msg.includes("FULL HEALTH")?"pickup":msg==="GET OVER HERE!"?"pull":"";
  if(cue)s.events?.push(cue);if(msg==="LET GOD SORT EM OUT!")bark(s,1,"LET GOD SORT 'EM OUT!");if(msg.startsWith("LOOK THERE!"))bark(s,2,"LOOK THERE!");if(msg==="TENACIOUS!")bark(s,3,msg);}
 function enemyNear(s,e){return e.alive&&Math.abs(e.x-s.p.x)<240;}
-function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
+function hit(s,e,amount,knock=0,stun=0,weapon="slash",owner=s.active){
  if(!e.alive||amount<=0)return;
  const dir=Math.sign(knock)||Math.sign(e.x-s.p.x)||s.p.face||1;
  const shotAt=weapon==="bullet",weaving=shotAt&&s.frame-e.wovenAt<GUNFIRE.weave;if(shotAt)hearGunfire(s,e);
@@ -340,7 +340,15 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
  if(e.mode==="hunch"){e.hunchDamage+=amount;if(e.hunchDamage>=3){e.mode="recover";e.timer=45;e.cycle=240;brokeHunch=true;}}
  const absorbed=Math.min(e.armor,amount);e.armor-=absorbed;amount-=absorbed;
  const shattered=absorbed>0&&e.armor===0;
- e.hp-=amount;if(shattered)s.events?.push("scale-break");else s.events?.push("hit");
+ e.hp-=amount;
+ // Only a hit which actually damages health or armor restores one cell.
+ // Rate-limit multi-hit swings and rifle fire; credit the firing survivor,
+ // not whoever happens to be active when a shot lands.
+ const guardOwner=s.roster[owner];
+ if((absorbed>0||amount>0)&&guardOwner&&!guardOwner.dead&&guardOwner.guardStamina<DEFENSE.capacity[owner]&&s.frame>=guardOwner.guardRefillAt){
+  guardOwner.guardStamina++;guardOwner.guardRefillAt=s.frame+DEFENSE.rechargeGap;
+ }
+ if(shattered)s.events?.push("scale-break");else s.events?.push("hit");
  if(brokeHunch){s.events?.push("hunch-break");e.brokeAt=s.frame;}
  s.effects.push({x:e.x-dir*5,y:e.y-14,t:9,k:"hit",dir,kind:weapon,armored:wasArmored});
  if(e.kind==="scalie"){
@@ -365,7 +373,7 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
 
 }
 function frontTargets(s,reach){const p=s.p;return s.enemies.filter(e=>e.alive&&Math.abs(e.y-p.y)<22&&(e.x-p.x)*p.face>=-3&&(e.x-p.x)*p.face<reach+TYPES[e.kind].w/2).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x));}
-function shot(s,v,damage,kind="bullet",life=68){s.shots.push({x:s.p.x+s.p.face*8,y:s.p.y-12,v:s.p.face*v,damage,kind,t:life,enemy:false,hit:[]});}
+function shot(s,v,damage,kind="bullet",life=68){s.shots.push({x:s.p.x+s.p.face*8,y:s.p.y-12,v:s.p.face*v,damage,kind,t:life,enemy:false,owner:s.active,hit:[]});}
 function restY(x,y){let r=GROUND;for(const f of FLOORS)if(x>=f.a&&x<=f.b&&f.y>=y-4&&f.y<r)r=f.y;return r;}
 function dropPipe(s,x,y,dir=0){
  // After a hit the pipe stays where Philippe can walk to it: inside the open stretch, on the surface under the blow.
@@ -450,11 +458,18 @@ function hurt(s,fromX,damage=1,force=false,attacker=null){
    s.effects.push({k:"parry",x:p.x+p.face*12,y:p.y-14,t:10,face:p.face});
    s.event="parry";s.events.push("parry");return false;
   }
-  if(s.active===3&&s.brace){r.guard=15;p.inv=12;s.events?.push("brace-clyde");p.vx=-p.face*.6;notify(s,"TURTLE UP",30);return false;}
-  if(s.guardActive){
-   if(damage<=1){r.guard=10;p.inv=DEFENSE.inv;p.vx=-p.face*.7;s.events.push("guard-block");return false;}
-   // Other survivors can absorb light blows, but a heavy strike still costs a pip.
-   damage--;s.events.push("guard-chip");
+  if(s.guardActive||(s.active===3&&s.brace)){
+   const cost=damage>1?2:1;
+   if(r.guardStamina>=cost){
+    r.guardStamina-=cost;
+    if(s.active===3&&s.brace){r.guard=15;p.inv=12;s.events?.push("brace-clyde");p.vx=-p.face*.6;return false;}
+    if(damage<=1){r.guard=10;p.inv=DEFENSE.inv;p.vx=-p.face*.7;s.events.push("guard-block");return false;}
+    // Other survivors can absorb light blows, but a heavy strike still costs a pip.
+    damage--;s.events.push("guard-chip");
+   }else{
+    r.guardStamina=0;s.brace=false;s.events.push("guard-break");
+    notify(s,"GUARD BROKEN! LAND HITS",72);
+   }
   }
  }
  p.lunge=0;p.commit=0;p.parryUntil=0;s.guardActive=false;r.hp=Math.max(0,r.hp-damage);if(s.active===3&&r.hp===0&&!r.tenacious){r.hp=1;r.tenacious=true;notify(s,"TENACIOUS!",90);}p.inv=60;p.vx=(fromX>p.x?-1:1)*1.8;p.vy=-2.1;p.on=false;
@@ -514,7 +529,7 @@ function playerPhysics(s,input,pressed){
  if(p.y>PLAY+20){recoverPit(s);return;}
  if(p.on&&groundAt(p.x)){s.safeX=p.x;s.safeY=p.y;}
  if(!s.pantryBarked&&s.active===0&&p.x>=screen(4,35)&&p.x<screen(4,235)){s.pantryBarked=true;bark(s,0,"NOPE. NOPE.");}
- for(let j=s.checkIndex+1;j<CHECKS.length;j++){if(p.x>=CHECKS[j].at&&p.on&&groundAt(p.x)&&count(s)>=CHECKS[j].gate){s.checkIndex=j;for(const hero of s.roster){hero.triageUsed=false;hero.ultUsed=false;}notify(s,j===1?"TOO QUIET...":"KNOCK KNOCK",100);}}
+ for(let j=s.checkIndex+1;j<CHECKS.length;j++){if(p.x>=CHECKS[j].at&&p.on&&groundAt(p.x)&&count(s)>=CHECKS[j].gate){s.checkIndex=j;for(const hero of s.roster){hero.triageUsed=false;hero.ultUsed=false;if(!hero.dead){hero.guardStamina=DEFENSE.capacity[s.roster.indexOf(hero)];hero.guardRefillAt=0;}}notify(s,j===1?"TOO QUIET...":"KNOCK KNOCK",100);}}
  if(!s.tag&&!s.brace&&!r.cast&&input.attack&&(!input.up||s.active===1&&!p.on&&!p.climb))performAttack(s,input);
  if(!s.brace&&(pressed.special||(pressed.attack&&input.up)))special(s);
  if(s.pipe&&s.pipe.air>0){if(--s.pipe.air===0)s.events.push("pipe-land");}
@@ -646,7 +661,7 @@ function updateShots(s){
     if(q.kind==="bullet"&&(e.x+t.w/2+3<=s.camera||e.x-t.w/2-3>=s.camera+W))continue;
     if(e.alive&&!q.hit.includes(e.id)&&Math.abs(q.x-e.x)<t.w/2+3&&q.y+8>e.y-t.h&&q.y-8<e.y){
      // Rounds come faster than they used to, so each one holds a body for less time: the share of time stunned is unchanged.
-     q.hit.push(e.id);hit(s,e,q.damage,Math.sign(q.v)*.8,q.kind==="pipe"?7:5,q.kind==="pipe"?"pipe-throw":"bullet");
+     q.hit.push(e.id);hit(s,e,q.damage,Math.sign(q.v)*.8,q.kind==="pipe"?7:5,q.kind==="pipe"?"pipe-throw":"bullet",q.owner??s.active);
      q.t=0;break;
     }
    }
@@ -704,7 +719,7 @@ function tick(s,input={}){
  return s;
 }
 function textState(s){
- const o={mode:s.mode,day:s.day||12,frame:s.frame,cursor:s.cursor,active:ROSTER[s.active]?.name,roster:s.roster.map((r,i)=>({name:ROSTER[i].name,hp:r.hp,dead:r.dead,reload:r.reload,mag:r.mag,cig:r.cig,pipe:r.pipe,triageUsed:r.triageUsed})),event:s.event,events:s.events||[],bark:s.bark||null};
+ const o={mode:s.mode,day:s.day||12,frame:s.frame,cursor:s.cursor,active:ROSTER[s.active]?.name,roster:s.roster.map((r,i)=>({name:ROSTER[i].name,hp:r.hp,dead:r.dead,reload:r.reload,mag:r.mag,cig:r.cig,pipe:r.pipe,triageUsed:r.triageUsed,guardStamina:r.guardStamina,guardCapacity:DEFENSE.capacity[i]})),event:s.event,events:s.events||[],bark:s.bark||null};
  if(s.endless)Object.assign(o,{endless:true,round:s.round});
  if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv,guard:!!s.guardActive,parryWindow:Math.max(0,(s.p.parryUntil||0)-s.frame+1)},camera:s.camera,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode,attack:e.attackKind||""})),shots:s.shots.filter(q=>q.t>0&&Math.abs(q.x-s.p.x)<180).map(q=>({kind:q.kind,x:+q.x.toFixed(1),y:+q.y.toFixed(1),v:+q.v.toFixed(2),enemy:!!q.enemy})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
  return o;
