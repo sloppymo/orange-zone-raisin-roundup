@@ -147,6 +147,7 @@ for(const e of warnings){
   rect(ctx,x-2,y,4,9,"0F");
   rect(ctx,x-1,y+1,2,4,"27");
   rect(ctx,x-1,y+7,2,1,"27");
+  if(e.attackKind==="scalie-charge"){const d=e.face;rect(ctx,x+d*6-2,y+3,5,2,"37");rect(ctx,x+d*10-1,y+1,2,6,"27");}
 }
 ctx.restore();}
 // A play tick and a paint are not interchangeable. Use core counters for
@@ -271,6 +272,7 @@ function stance(s,e,a){
     if(k==="rotter"&&e.attackKind==="scurry"&&e.timer<=13)return ["scurry-hitch",Math.max(0,12-e.timer)];
     if(e.attackKind==="guard-bash")return ["guard-bash-wind",Math.max(0,26-e.timer)];
     if(e.attackKind==="tail")return ["tail-wind",Math.max(0,26-e.timer)];
+    if(e.attackKind==="scalie-charge")return ["scalie-charge-wind",Math.max(0,C.SCALIE_CHARGE.wind-e.timer)];
     // A mob holds the last pose longer. A wounded boss has a shorter tell.
     const move=e.attackKind&&ENEMY_MOVES[k]?.key===e.attackKind?ENEMY_MOVES[k]:null;
     const duration=move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:TYPES[k].wind;
