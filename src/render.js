@@ -1,7 +1,7 @@
 /* Orange Zone original screen and pixel renderer. All coordinates in native pixels. */
 (function(){
 "use strict";
-const C=window.OrangeCore, {W,H,HUD,LEVEL,FLOORS,LADDERS,CHECKS,TYPES,ROSTER}=C;
+const C=window.OrangeCore, {W,H,HUD,LEVEL,FLOORS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,ROSTER}=C;
 const PAL={"0F":"#000000","07":"#794100","17":"#c37100","16":"#e35100","06":"#a23000","27":"#ffa200","0B":"#306141","0A":"#386d00","0C":"#305182","22":"#5182ff","32":"#a2baff","37":"#ffdba2","3A":"#a2f3a2","03":"#6110a2","2A":"#71f341","1A":"#49aa10","23":"#a271ff","2C":"#61d3e3","04":"#9a2079","05":"#b21030","15":"#db4161","36":"#ffcbba","28":"#ebd320","30":"#ffffff","08":"#495900","1C":"#4192c3","1B":"#49a269"};
 const NAMES=["diego","croc","phil","clyde"], PIPS=["22","2A","03","27"];
 const art=()=>window.OZ_ART||{},images={};
@@ -85,7 +85,8 @@ const warnings=[];
 for(const e of s.enemies||[]){
   const x=e.x-cam,y=e.y+HUD;
   if(x<=-55||x>=W+55||(!e.alive&&!Number.isFinite(e.deathAt)))continue;
-  const [state,t]=monster(s,e);
+  let [state,t]=monster(s,e);
+  if(e.kind==="scalie"&&e.shed&&art().states["scalie/shed-"+state])state="shed-"+state;
   // Keep the skull visible across the ankles during a successful bite.
   if(!biting&&e.kind==="rotter"&&(state==="latch"||state==="attack"&&s.drag&&t<4))
     biting=[e.kind,state,x,y,e.face,t];
@@ -105,11 +106,34 @@ if(p){
   }
   if(s.active===0&&s.roster[0].cast&&s.roster[0].cast<30)
     sprite(ctx,"triage","plus",p.x-cam+7*p.face,p.y+HUD-13,1,30-s.roster[0].cast);
-  if(p.inv)sprite(ctx,"fx","stun",p.x-cam,p.y+HUD-28,1,s.frame);
+  // A ready guard has a small directional glint; no shield icon or extra HUD.
+  if(s.guardActive&&p.parryUntil>=s.frame){
+    const x=p.x-cam+p.face*11,y=p.y+HUD-13;
+    rect(ctx,x,y-3,1,7,"37");rect(ctx,x+(p.face>0?-2:0),y,3,1,"27");
+  }
+  if(p.inv&&!s.guardActive&&!s.events.includes("parry"))sprite(ctx,"fx","stun",p.x-cam,p.y+HUD-28,1,s.frame);
 }
 if(biting)sprite(ctx,...biting);
-for(let q of s.shots||[]){if(!sprite(ctx,"fx",q.kind==="pipe"?"pipe":"bullet",q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
-for(let e of s.effects||[]){let x=e.x-cam,y=e.y+HUD;if(e.k==="ring")sprite(ctx,"fx","ring",x,y,1,20-e.t);if(e.k==="dust")sprite(ctx,"fx","dust",x,y,1,16-e.t);}
+for(let q of s.shots||[]){const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
+for(let e of s.effects||[]){let x=e.x-cam,y=e.y+HUD;if(e.k==="ring")sprite(ctx,"fx","ring",x,y,1,20-e.t);if(e.k==="dust")sprite(ctx,"fx","dust",x,y,1,16-e.t);
+ if(e.k==="plate-shed"){
+  const age=24-e.t;
+  for(let j=0;j<6;j++){
+    const d=(j%2?1:-1)*(5+age*(.6+j%3*.25)),dy=-age*(1+j%3*.45)+.06*age*age;
+    rect(ctx,x+d,y+dy,2+j%2,2,"#a2a2a2");rect(ctx,x+d,y+dy+2,2,1,"#797979");
+  }
+ }
+ if(e.k==="tail-sweep"){
+  const a=8-e.t;
+  for(let j=0;j<4;j++)rect(ctx,x+e.face*(9+j*5+a),y-1-j%2,Math.max(1,5-a/2|0),1,"27");
+ }
+ if(e.k==="parry"){
+  const age=10-e.t,r=3+age;
+  // Pixel star and four outward chips, one brief impact, no screen flash.
+  if(age<5){rect(ctx,x-r,y,2*r+1,2,"27");rect(ctx,x,y-r,2,2*r+1,"37");rect(ctx,x-2,y-2,5,5,"30");}
+  for(const [dx,dy] of [[1,1],[-1,1],[1,-1],[-1,-1]])rect(ctx,x+dx*r,y+dy*r,age<5?2:1,1,age<4?"37":"27");
+ }
+}
 // A pipe that has struck someone tumbles up and over to where it will lie. It cannot be caught until it is down.
 if(s.pipe?.air){
   const q=s.pipe,n=C.PIPE.air,u=1-q.air/n,x=q.fromX+(q.x-q.fromX)*u,y=q.fromY+(q.y-3-q.fromY)*u-22*4*u*(1-u);
@@ -118,7 +142,8 @@ if(s.pipe?.air){
 impacts(ctx,s,cam);
 // Keep every live tell above the action, including a jumping survivor.
 for(const e of warnings){
-  const x=e.x-cam,y=Math.max(HUD,e.y+HUD-TYPES[e.kind].h-10);
+  const lift=e.attackKind==="gouge"?20:0;
+  const x=e.x-cam,y=Math.max(HUD,e.y+HUD-TYPES[e.kind].h-10-lift);
   rect(ctx,x-2,y,4,9,"0F");
   rect(ctx,x-1,y+1,2,4,"27");
   rect(ctx,x-1,y+7,2,1,"27");
@@ -162,7 +187,7 @@ function survivor(s){
     a.heard=now;
     if(s.events.includes("attack"))a.swing=nextSwing(a,s,i,bare);
     if(s.events.includes("hurt")&&p.vx)mark(s,"sting",p.x-Math.sign(p.vx)*5,p.y-13,Math.sign(p.vx));
-    if(s.events.includes("brace-clyde"))mark(s,"clank",p.x+p.face*9,p.y-14,p.face);
+    if(s.events.some(e=>["brace-clyde","guard-block","guard-chip","parry"].includes(e)))mark(s,"clank",p.x+p.face*9,p.y-14,p.face);
   }
   const pose=(st,t=0)=>[bare?st+"-unarmed":st,t];
   const gait=(st)=>[st,Math.floor(p.anim*art().states[NAMES[i]+"/"+st].ticks/24)];
@@ -241,12 +266,18 @@ function stance(s,e,a){
       Math.abs(s.p.x-e.x)<14&&(s.events.includes("hurt")||s.events.includes("brace-clyde")))
     return ["pounce",38];
   const age=phase(a,state);
+  if(k==="scalie"&&e.shedAt!=null&&s.frame-e.shedAt<34)return ["stagger",Math.min(12,s.frame-e.shedAt)];
   if(state==="wind"){
+    if(k==="rotter"&&e.attackKind==="scurry"&&e.timer<=13)return ["scurry-hitch",Math.max(0,12-e.timer)];
+    if(e.attackKind==="guard-bash")return ["guard-bash-wind",Math.max(0,26-e.timer)];
+    if(e.attackKind==="tail")return ["tail-wind",Math.max(0,26-e.timer)];
     // A mob holds the last pose longer. A wounded boss has a shorter tell.
-    const duration=e.mob?30:k==="scalie"&&e.hp<=15?24:TYPES[k].wind;
-    return ["wind",Math.max(age,duration-e.timer)];
+    const move=e.attackKind&&ENEMY_MOVES[k]?.key===e.attackKind?ENEMY_MOVES[k]:null;
+    const duration=move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:TYPES[k].wind;
+    return [move?move.key+"-wind":"wind",Math.max(age,duration-e.timer)];
   }
   if(state==="pounce")return ["pounce",39-e.timer];
+  if(state==="rush")return [e.attackKind,age];
   if(state==="hunch")return ["hunch",60-e.timer];
   if(state==="recover"){
     if(!age||e.strikeAt===s.frame){
@@ -258,7 +289,7 @@ function stance(s,e,a){
     if(a.dodge)return ["evade",24-e.timer];
     if(a.broken&&age<18)return ["stagger",age];
     if(a.strike){
-      const span=k==="scalie"?50:k==="shriek"&&a.strike==="attack"?45:30;
+      const span=e.strikeSpan||(k==="scalie"?50:k==="shriek"&&a.strike==="attack"?45:30);
       const t=span-e.timer;
       if(a.latch&&t>=4&&t<16&&s.drag)return ["latch",t-4];
       if(t<16)return [a.strike,t];
@@ -431,6 +462,7 @@ function monster(s,e){
   // An evade or a broken hunch is its own reaction to the blow that caused it.
   else if(e.mode==="recover")hurt=!(/^(evade|stagger)$/.test(pose[0])&&w.start<=a.start)&&w.state;
   else if(e.mode==="pounce")hurt=e.stun&&"hurt-air";
+  else if(e.mode==="rush")hurt=w.state;
   else if(e.mode==="guard")hurt=w.rear&&"guard-rear";
   else if(e.mode==="hunch")hurt="hunch-hit";
   // Warnings are never covered. The one exception is a bullet that has just stopped the wind-up:

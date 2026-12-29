@@ -10,6 +10,10 @@ const ROSTER=[
  {name:"CLYDE",full:"CLYDE MAX GAINES",role:"FARMER",hp:4,speed:.9,jump:3.22,reach:18,damage:2,cool:20,color:"#d89038"}
 ];
 const GROUND=152;
+// Grounded Down uses the existing D-pad. A fresh press grants six simulation
+// ticks to parry; releasing, jumping, attacking or climbing ends the window.
+const DEFENSE={window:6,rearm:24,stagger:32,inv:12};
+const DUEL={near:100,gap:14,guardWind:26,exhausted:40,shed:34,tailWind:26,tailGap:16,tailRecover:32};
 const SEGMENTS=[[0,610,GROUND],[630,2210,GROUND],[2230,2810,GROUND],[2830,3890,GROUND],[3910,4490,GROUND],[4510,LEVEL,GROUND]];
 const PLATS=[];
 const LADDERS=[];
@@ -61,6 +65,16 @@ const TYPES={
  shriek:{hp:3,h:24,w:10,speed:.22,range:120,reach:22,wind:40,damage:1},
  heavy:{hp:12,h:32,w:18,speed:.3,range:110,reach:20,wind:48,damage:2},
  scalie:{hp:30,h:32,w:32,speed:.4,range:180,reach:24,wind:30,damage:2}
+};
+// Second attacks. These are deliberately narrow in range and long in warning:
+// they add texture to an encounter without removing the original close punish.
+const ENEMY_MOVES={
+ rotter:{key:"scurry",wind:28,cool:170,min:16,max:40,vert:10,time:24,speed:1.1,height:14,damage:1,recover:32,wait:85},
+ zed:{key:"rib",wind:32,cool:230,min:32,max:104,vert:12,speed:1.8,damage:1,recover:32,wait:90},
+ hunter:{key:"rush",wind:26,cool:190,min:28,max:56,vert:10,time:18,speed:2.1,height:18,damage:1,recover:30,wait:80},
+ heavy:{key:"charge",wind:56,cool:300,min:34,max:72,vert:8,time:36,speed:1.3,height:22,damage:2,recover:44,wait:120},
+ shriek:{key:"gouge",wind:30,cool:230,max:34,damage:1,recover:38,wait:120},
+ scalie:{key:"backhand",wind:34,cool:210,max:18,vert:18,damage:2,recover:54,wait:100}
 };
 // Combat 2. Croc: five rounds, then a short reload; planted rounds hit harder and come faster than rounds fired on the move.
 const GUN={mag:5,planted:{gap:11,damage:2},moving:{gap:20,damage:1},reload:72,reloadCig:44};
@@ -159,7 +173,54 @@ function bounds(s){
 }
 function groundAt(x){return SEGMENTS.some(([a,b])=>x>=a&&x<b);}
 function onFloor(x){return SEGMENTS.find(([a,b])=>x>=a&&x<b);}
-function newEnemy([kind,x,y],i){return {id:i,kind,x,y,ground:y,vx:0,vy:0,face:-1,hp:TYPES[kind].hp,max:TYPES[kind].hp,armor:kind==="scalie"?12:0,maxArmor:kind==="scalie"?12:0,evade:kind==="hunter"?2:0,home:x,timer:0,mode:"idle",wait:45+i%19,cycle:240,hit:0,stun:0,alive:true,hunchDamage:0,kbv:0,kbLoad:0,kbPoise:0,kbTick:-1,hitDir:0,hitKind:"",kbStrength:0};}
+function newEnemy([kind,x,y],i){return {id:i,kind,x,y,ground:y,vx:0,vy:0,face:-1,hp:TYPES[kind].hp,max:TYPES[kind].hp,armor:kind==="scalie"?12:0,maxArmor:kind==="scalie"?12:0,evade:kind==="hunter"?2:0,home:x,timer:0,mode:"idle",wait:45+i%19,cycle:240,moveCool:50+(i*37)%90,hit:0,stun:0,alive:true,hunchDamage:0,kbv:0,kbLoad:0,kbPoise:0,kbTick:-1,hitDir:0,hitKind:"",kbStrength:0};}
+function enemyMove(kind){return ENEMY_MOVES[kind];}
+const committed=e=>e.mode==="wind"||e.mode==="rush"||e.mode==="pounce";
+function closeRisk(s,e){return Math.abs(e.x-s.p.x)<=DUEL.near&&Math.abs(e.y-s.p.y)<=54;}
+function allowCommit(s,e){
+ if(!closeRisk(s,e))return true;
+ return !(s.commitGapUntil>s.frame)&&!s.enemies.some(q=>q!==e&&q.alive&&closeRisk(s,q)&&committed(q));
+}
+function openHeavy(s,e){
+ const recovery=e.mode==="recover"?Math.max(e.timer||0,DUEL.exhausted):DUEL.exhausted;
+ e.exhaustedUntil=s.frame+recovery;
+ e.mode="recover";e.timer=recovery;e.wait=Math.max(e.wait,30);e.vx=0;e.guardHits=0;e.attackKind="";e.strike="";delete e.strikeAt;
+}
+function beginSpecialWind(s,e,key,ticks){
+ e.mode="wind";e.attackKind=key;e.timer=ticks;e.vx=0;e.mob=false;e.strikeSpan=0;e.face=Math.sign(s.p.x-e.x)||e.face;
+ s.events.push(key==="tail"?"cue-scalie-punch":"cue-"+e.kind,"enemy-move-"+key);
+}
+function canEnemyMove(s,e,dist,vertical){
+ const m=enemyMove(e.kind);
+ if(!m||e.wait!==0||e.moveCool>0||!allowCommit(s,e))return false;
+ if(e.kind==="shriek")return s.p.y<e.y-2&&s.p.y>e.y-54&&dist<=m.max;
+ if(vertical>m.vert)return false;
+ if(e.kind==="scalie")return dist<=m.max;
+ return dist>=m.min&&dist<=m.max;
+}
+function beginEnemyMove(s,e,m){
+ e.mode="wind";e.attackKind=m.key;e.strikeSpan=0;e.timer=e.kind==="scalie"&&e.shed?Math.max(24,m.wind-4):m.wind;e.vx=0;e.moveCool=m.cool;e.mob=false;
+ s.event=e.kind==="scalie"?"cue-scalie-punch":"cue-"+e.kind;
+ s.events.push(s.event,"enemy-move-"+m.key);
+}
+function finishEnemyMove(s,e,m,dist,vertical){
+ const p=s.p;
+ e.interrupted=false;e.kbLoad=0;e.kbPoise=0;e.wait=m.wait;
+ if(m.key==="rib"){
+  e.mode="recover";e.timer=m.recover;e.vx=0;e.strikeAt=s.frame;e.strike="rib-throw";e.strikeSpan=m.recover;
+  s.shots.push({x:e.x+e.face*9,y:e.y-15,v:e.face*m.speed,damage:m.damage,kind:"rib",t:58,enemy:true,hit:[]});
+  s.events.push("enemy-rib");return;
+ }
+ if(m.key==="gouge"||m.key==="backhand"){
+  const connects=m.key==="gouge"?dist<25&&p.y<e.y-4&&p.y>e.y-54:dist<29&&vertical<20;
+  if(connects&&hurt(s,e.x,m.damage,false,e))s.events.push("enemy-hit-"+m.key);
+  e.mode="recover";e.timer=m.recover;e.vx=0;e.strikeAt=s.frame;e.strike=m.key;e.strikeSpan=m.recover;
+  if(m.key==="backhand"&&e.shed&&e.parryAt!==s.frame){e.tailPending=true;e.timer=DUEL.tailGap;e.strikeSpan=DUEL.tailGap;}
+  s.events.push("enemy-"+m.key);return;
+ }
+ e.mode="rush";e.timer=m.time;e.vx=e.face*m.speed;e.moveHit=false;
+ s.events.push("enemy-"+m.key);
+}
 function person(c){return {hp:c.hp,dead:false,mag:GUN.mag,burstShots:0,reload:0,bullet:0,chain:0,pipe:true,cooldown:0,triageUsed:false,guard:0,combo:0,special:0,ultUsed:false,cig:false,tenacious:false,cast:0,castKind:""};}
 function newRun(index=0,day=12,opts={}){return {day,mode:"play",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,roster:ROSTER.map(person),active:index,cursor:index,p:{x:24,y:GROUND,vx:0,vy:0,face:1,on:true,inv:0,anim:0,attack:0,lunge:0,commit:0},checkIndex:0,camera:0,safeX:24,safeY:GROUND,tag:0,deathTimer:0,drag:0,weak:0,bossLocked:false,frame:0,elapsed:0,stashes:STASHES.map(s=>({...s,taken:false})),enemies:raidEnemies(opts),shots:[],effects:[],pipe:null,bonus:PICKUPS.map(b=>({...b,taken:false})),score:0,notice:"FIND THREE RAISIN STASHES",noticeT:140,prev:{},gameOver:false,won:false,deathCount:0,event:"",events:[],bossWait:0};}
 function create(day=12,opts={}){return {day,mode:"title",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,cursor:0,frame:0,prev:{},roster:ROSTER.map(person),active:0,event:""};}
@@ -178,10 +239,23 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
  if(e.kind==="hunter"&&e.evade>0&&e.mode!=="recover"){e.evade--;const from=e.x;e.x=clampEnemyX(s,e,e.x-e.face*24,true);s.effects.push({k:"dodge",x:from,to:e.x,y:e.y,t:12,face:e.face});s.events.push("hunter-dodge");e.mode="recover";e.timer=24;e.stun=18;return;}
  const isProj=weapon==="bullet"||weapon==="pipe-throw";
  const fromFront=isProj?(-dir*e.face>0):((s.p.x-e.x)*e.face>0);
- if(e.kind==="heavy"&&e.mode==="guard"&&fromFront){e.guarded=8;e.hitDir=dir;e.hitKind="block";e.kbStrength=0;s.events?.push("block");return;}
+ if(e.kind==="heavy"&&e.mode==="guard"&&fromFront){
+  if(weapon==="punch2"||weapon==="pipe-throw"){
+   openHeavy(s,e);s.events.push("heavy-guard-break");
+  }else{
+   e.guarded=8;e.hitDir=dir;e.hitKind="block";e.kbStrength=0;s.events?.push("block");
+   e.guardHits=(e.guardHits||0)+1;
+   if(e.guardHits>=2&&Math.abs(s.p.x-e.x)<46&&Math.abs(s.p.y-e.y)<22&&allowCommit(s,e)){
+    e.guardHits=0;beginSpecialWind(s,e,"guard-bash",DUEL.guardWind);
+   }
+   return;
+  }
+ }
+ // Earned recovery rewards a measured counter regardless of the hero.
+ if(e.kind==="heavy"&&e.exhaustedUntil>s.frame&&weapon!=="punch2"&&weapon!=="pipe-throw")amount+=1;
  // An unarmored Scalie protects its front while waiting; open windows are
  // hunch, recovery, rear/flank, and to a lesser degree the visible windup.
- if(e.kind==="scalie"&&e.armor===0&&fromFront){
+ if(e.kind==="scalie"&&e.armor===0&&!e.shed&&fromFront){
    if(e.mode==="idle"){e.guarded=8;e.hitDir=dir;e.hitKind="block";e.kbStrength=0;s.events?.push("block");if(s.noticeT===0)notify(s,"BAIT THE PUNCH THEN STRIKE",45);return;}
    if(e.mode==="wind")amount=Math.min(amount,1);
  }
@@ -193,7 +267,13 @@ function hit(s,e,amount,knock=0,stun=0,weapon="slash"){
  e.hp-=amount;if(shattered)s.events?.push("scale-break");else s.events?.push("hit");
  if(brokeHunch){s.events?.push("hunch-break");e.brokeAt=s.frame;}
  s.effects.push({x:e.x-dir*5,y:e.y-14,t:9,k:"hit",dir,kind:weapon,armored:wasArmored});
- if(e.kind==="scalie"){e.maxArmor=e.hp<=15?4:e.hp<=22?8:12;e.armor=Math.min(e.armor,e.maxArmor);}
+ if(e.kind==="scalie"){
+  if(shattered&&e.hp>0&&!e.shed){
+   e.shed=true;e.armor=0;e.maxArmor=0;e.mode="recover";e.timer=DUEL.shed;e.wait=18;e.vx=0;e.attackKind="";e.strike="";delete e.strikeAt;e.tailPending=false;e.shedAt=s.frame;
+   s.events.push("scalie-shed");s.effects.push({k:"plate-shed",x:e.x,y:e.y-17,t:24});
+  }
+  if(e.shed){e.maxArmor=0;e.armor=0;}else{e.maxArmor=e.hp<=15?4:e.hp<=22?8:12;e.armor=Math.min(e.armor,e.maxArmor);}
+ }
  e.hit=8;
  e.stun=Math.max(e.stun,(e.kind==="heavy"||e.kind==="scalie"||e.mode==="wind"&&e.interrupted)?0:stun);
  if(e.hp<=0){
@@ -284,10 +364,23 @@ function special(s){
   r.special=240;r.cooldown=12;r.combo=1;r.chain=PUNCH.chain;target.x=clampEnemyX(s,target,p.x+p.face*17,true);target.stun=22;hit(s,target,1,p.face*.4,30,"pull");p.attack=9;notify(s,"GET OVER HERE!",55);
  }
 }
-function hurt(s,fromX,damage=1,force=false){
+function hurt(s,fromX,damage=1,force=false,attacker=null){
  const p=s.p,r=s.roster[s.active];if(p.inv&&!force)return false;
- if(!force&&s.active===3&&s.brace&&(fromX-p.x)*p.face>=0){r.guard=15;p.inv=12;s.events?.push("brace-clyde");p.vx=-p.face*.6;notify(s,"TURTLE UP",30);return false;}
- p.lunge=0;p.commit=0;r.hp=Math.max(0,r.hp-damage);if(s.active===3&&r.hp===0&&!r.tenacious){r.hp=1;r.tenacious=true;notify(s,"TENACIOUS!",90);}p.inv=60;p.vx=(fromX>p.x?-1:1)*1.8;p.vy=-2.1;p.on=false;
+ if(!force&&p.on&&!p.climb&&(fromX-p.x)*p.face>=0){
+  if(s.guardActive&&p.parryUntil>=s.frame){
+   p.parryUntil=0;p.inv=DEFENSE.inv;p.vx=0;r.guard=15;
+   if(attacker){attacker.parryAt=s.frame;attacker.stun=Math.max(attacker.stun||0,DEFENSE.stagger);}
+   s.effects.push({k:"parry",x:p.x+p.face*12,y:p.y-14,t:10,face:p.face});
+   s.event="parry";s.events.push("parry");return false;
+  }
+  if(s.active===3&&s.brace){r.guard=15;p.inv=12;s.events?.push("brace-clyde");p.vx=-p.face*.6;notify(s,"TURTLE UP",30);return false;}
+  if(s.guardActive){
+   if(damage<=1){r.guard=10;p.inv=DEFENSE.inv;p.vx=-p.face*.7;s.events.push("guard-block");return false;}
+   // Other survivors can absorb light blows, but a heavy strike still costs a pip.
+   damage--;s.events.push("guard-chip");
+  }
+ }
+ p.lunge=0;p.commit=0;p.parryUntil=0;s.guardActive=false;r.hp=Math.max(0,r.hp-damage);if(s.active===3&&r.hp===0&&!r.tenacious){r.hp=1;r.tenacious=true;notify(s,"TENACIOUS!",90);}p.inv=60;p.vx=(fromX>p.x?-1:1)*1.8;p.vy=-2.1;p.on=false;
  s.event="hurt";s.events?.push("hurt");if(r.hp===0)lose(s,false);
  return true;
 }
@@ -332,6 +425,13 @@ function playerPhysics(s,input,pressed){
   for(const f of FLOORS){if(p.x+4>f.a&&p.x-4<f.b&&oldY<=f.y+.04&&p.y>=f.y)surface=Math.min(surface,f.y);}
   if(surface!==Infinity){p.y=surface;p.vy=0;p.on=true;}
  }
+ // Guard is only live after support/climb state has been resolved. Down+Z
+ // still crouch-attacks; Clyde retains his original committed brace.
+ s.guardActive=!!(input.down&&!input.up&&!input.jump&&!input.attack&&!input.special&&p.on&&!ladder&&!p.climb&&!commit&&!p.attack&&!r.cast&&!s.tag);
+ if(!s.guardActive)p.parryUntil=0;
+ else if(pressed.down&&s.frame>=(p.parryReadyAt||0)){
+  p.parryUntil=s.frame+DEFENSE.window-1;p.parryReadyAt=s.frame+DEFENSE.rearm;
+ }
  if(!wasOn&&p.on&&!p.climb)s.events?.push("land");if(p.on&&!p.climb&&p.kicked)delete p.kicked;
  p.anim+=Math.abs(p.vx);if(p.attack)p.attack--;if(p.inv)p.inv--;
  if(p.y>PLAY+20){recoverPit(s);return;}
@@ -358,35 +458,84 @@ function enemies(s){
    if(e.kbv){const nx=clampEnemyX(s,e,e.x+e.kbv,true);if(Math.abs(nx-e.x)<1e-6)e.kbv=0;else{e.x=nx;e.kbv*=COMBAT_PHYSICS.decay;if(Math.abs(e.kbv)<COMBAT_PHYSICS.stop)e.kbv=0;}}
    continue;
   }
-  if(e.x<s.camera||e.x>=s.camera+W){if(e.mode==="wind"||e.mode==="pounce"){e.mode="idle";e.wait=40;e.vx=0;e.y=e.ground;e.vy=0;}e.kbv=0;continue;}
+  if(e.x<s.camera||e.x>=s.camera+W){if(e.mode==="wind"||e.mode==="pounce"||e.mode==="rush"){e.mode="idle";e.wait=40;e.vx=0;e.y=e.ground;e.vy=0;e.attackKind="";}e.kbv=0;continue;}
   const t=TYPES[e.kind],dx=p.x-e.x,dist=Math.abs(dx),vertical=Math.abs(p.y-e.y),dir=Math.sign(dx)||1;
-  if(e.hit)e.hit--;if(e.guarded)e.guarded--;
+  const wasCommitted=committed(e),wasNear=closeRisk(s,e);
+  if(e.hit)e.hit--;if(e.guarded)e.guarded--;if(e.moveCool>0)e.moveCool--;
   if(e.kbPoise>0&&--e.kbPoise===0)e.kbLoad=0;
   if(e.stun){e.stun--;e.vx*=.65;}
   if(e.kind==="scalie"&&e.mode!=="hunch"&&e.cycle>0)e.cycle--;
   if(e.mode==="idle"&&(!e.stun||e.interrupted||e.kind==="heavy"||e.kind==="scalie")){e.face=dir;if(e.wait>0)e.wait--;if(e.kind!=="scalie")e.cycle--;
-   if(e.kind==="scalie"&&e.cycle<=0){e.mode="hunch";e.timer=60;e.hunchDamage=0;e.vx=0;s.event="cue-scalie";s.events.push(s.event);}
-   else if(e.kind==="heavy"&&e.cycle<=0){e.mode="guard";e.timer=90;e.cycle=240;e.vx=0;}
-   else if(vertical<20&&e.wait===0&&dist<=t.reach+3){e.mode="wind";e.mob=e.kind==="zed"&&s.enemies.filter(q=>q.alive&&q.kind==="zed"&&Math.abs(q.x-e.x)<=48&&Math.abs(q.y-e.y)<10).length>=3;e.timer=e.mob?30:e.kind==="scalie"&&e.hp<=15?24:t.wind;e.vx=0;s.event=e.kind==="scalie"?"cue-scalie-punch":"cue-"+e.kind;s.events.push(s.event);}
-   else if(e.kind==="hunter"&&e.wait===0&&dist<104&&dist>26){e.mode="wind";e.timer=36;e.vx=0;s.event="cue-hunter";s.events.push(s.event);}
-   else if(e.kind==="shriek"&&e.wait===0&&dist<125){e.mode="wind";e.timer=40;e.vx=0;s.event="cue-shriek";s.events.push(s.event);}
+   if(e.kind==="scalie"&&!e.shed&&e.cycle<=0){e.mode="hunch";e.timer=60;e.hunchDamage=0;e.vx=0;s.event="cue-scalie";s.events.push(s.event);}
+   else if(e.kind==="heavy"&&e.cycle<=0){e.mode="guard";e.timer=90;e.cycle=240;e.vx=0;e.guardHits=0;}
+   else if(vertical<20&&e.wait===0&&dist<=t.reach+3&&allowCommit(s,e)){
+    const m=enemyMove(e.kind);
+    if(canEnemyMove(s,e,dist,vertical))beginEnemyMove(s,e,m);
+    else{e.mode="wind";e.attackKind="";e.strikeSpan=0;e.mob=e.kind==="zed"&&s.enemies.filter(q=>q.alive&&q.kind==="zed"&&Math.abs(q.x-e.x)<=48&&Math.abs(q.y-e.y)<10).length>=3;e.timer=e.mob?30:e.kind==="scalie"&&(e.hp<=15||e.shed)?24:t.wind;e.vx=0;s.event=e.kind==="scalie"?"cue-scalie-punch":"cue-"+e.kind;s.events.push(s.event);}
+   }
+   else if(e.wait===0&&canEnemyMove(s,e,dist,vertical))beginEnemyMove(s,e,enemyMove(e.kind));
+   else if(e.kind==="hunter"&&e.wait===0&&dist<104&&dist>26&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=36;e.vx=0;s.event="cue-hunter";s.events.push(s.event);}
+   else if(e.kind==="shriek"&&e.wait===0&&dist<125&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=40;e.vx=0;s.event="cue-shriek";s.events.push(s.event);}
    else if(dist<t.range&&vertical<22){e.vx=dist>t.reach-2?dir*t.speed:0;}
    else e.vx=0;
   }else if(e.mode==="wind"){
    e.vx=0;
+   if(e.kind==="rotter"&&e.attackKind==="scurry"){
+    if(e.timer===13)s.events.push("rotter-hitch");
+    if(e.timer===5)s.events.push("rotter-release");
+   }
    if(e.stun&&e.kind!=="heavy"&&e.kind!=="scalie"&&!e.interrupted){e.interrupted=true;e.mode="recover";e.timer=25;}
    else if(--e.timer<=0){
-    if(e.kind==="hunter"&&dist>22){e.mode="pounce";e.timer=39;e.vx=e.face*1.9;e.vy=-2.7;}
+    if(e.attackKind==="guard-bash"){
+     const connected=dx*e.face>=-4&&dist<30&&vertical<18;
+     if(connected&&hurt(s,e.x,2,false,e))s.events.push("enemy-hit-guard-bash");
+     e.mode="recover";e.timer=42;e.wait=95;e.strikeAt=s.frame;e.strike="attack";e.strikeSpan=42;
+     if(!connected){openHeavy(s,e);e.strikeAt=s.frame;e.strike="attack";e.strikeSpan=e.timer;}s.events.push("enemy-guard-bash");
+    }else if(e.attackKind==="tail"){
+     if(dx*e.face>=-4&&dist<35&&vertical<12&&p.y>=e.y-10&&hurt(s,e.x,1,false,e))s.events.push("enemy-hit-tail");
+     e.mode="recover";e.timer=DUEL.tailRecover;e.wait=85;e.strikeAt=s.frame;e.strike="tail";e.strikeSpan=DUEL.tailRecover;
+     s.effects.push({k:"tail-sweep",x:e.x,y:e.y-5,t:8,face:e.face});s.events.push("enemy-tail");
+    }else if(e.attackKind)finishEnemyMove(s,e,enemyMove(e.kind),dist,vertical);
+    else if(e.kind==="hunter"&&dist>22){e.mode="pounce";e.timer=39;e.vx=e.face*1.9;e.vy=-2.7;}
     else if(e.kind==="shriek"&&dist>24){if(dist<128){s.weak=240;s.events.push("shriek-ring");s.effects.push({x:e.x,y:e.y-12,t:20,k:"ring"});}e.mode="recover";e.timer=45;e.wait=300;e.kbLoad=0;e.kbPoise=0;e.strikeAt=s.frame;e.strike="attack";}
-    else {if(dx*e.face>=-4&&dist<t.reach+(e.mob?16:8)&&vertical<18){if(hurt(s,e.x,t.damage)&&e.kind==="rotter")s.drag=60;}if(e.mob){e.x=clampEnemyX(s,e,e.x+e.face*10,false);e.mob=false;}e.mode="recover";e.timer=e.kind==="scalie"?50:30;e.wait=e.kind==="scalie"?90:55;e.interrupted=false;e.kbLoad=0;e.kbPoise=0;e.strikeAt=s.frame;e.strike=e.kind==="shriek"?"swipe":"attack";}
+    else {if(dx*e.face>=-4&&dist<t.reach+(e.mob?16:8)&&vertical<18){if(hurt(s,e.x,t.damage,false,e)&&e.kind==="rotter")s.drag=60;}if(e.mob){e.x=clampEnemyX(s,e,e.x+e.face*10,false);e.mob=false;}e.mode="recover";e.timer=e.kind==="scalie"?50:30;e.wait=e.kind==="scalie"?90:55;e.interrupted=false;e.kbLoad=0;e.kbPoise=0;e.strikeAt=s.frame;e.strike=e.kind==="shriek"?"swipe":"attack";if(e.kind==="scalie"&&e.shed&&e.parryAt!==s.frame){e.tailPending=true;e.timer=DUEL.tailGap;e.strikeSpan=DUEL.tailGap;}}
    }
   }else if(e.mode==="hunch"){
    e.vx=0;if(--e.timer<=0){e.armor=Math.min(e.maxArmor,e.armor+6);e.mode="recover";e.timer=32;e.cycle=360;}
   }else if(e.mode==="guard"){e.vx=0;if(--e.timer<=0){e.mode="idle";e.wait=30;}}
   else if(e.mode==="pounce"){
-   if(dist<14&&vertical<(p.crouch?8:20)&&!e.stun)hurt(s,e.x,1);
+   if(dist<14&&vertical<(p.crouch?8:20)&&!e.stun)hurt(s,e.x,1,false,e);
    if(--e.timer<=0||e.vy>=0&&e.y>=e.ground){e.mode="recover";e.timer=30;e.vx=0;e.kbLoad=0;e.kbPoise=0;}
-  }else if(e.mode==="recover"){e.vx*=.65;if(--e.timer<=0){e.mode="idle";e.wait=Math.max(e.wait,28);}}
+  }else if(e.mode==="rush"){
+   const m=enemyMove(e.kind),reach=t.w/2+7,height=m.height;
+   if(e.stun&&e.kind!=="heavy"&&e.kind!=="scalie"){e.interrupted=true;e.mode="recover";e.timer=25;e.vx=0;}
+   else{
+   if(!e.moveHit&&dist<reach&&vertical<height&&!e.stun){
+    const before=s.events.length;
+    if(hurt(s,e.x,m.damage,false,e)){s.events.push("enemy-hit-"+m.key);e.moveHit=true;e.timer=0;e.strikeAt=s.frame;e.strike=m.key;e.strikeSpan=m.recover;}
+    else if(s.events.slice(before).some(event=>["brace-clyde","guard-block","parry"].includes(event))){
+     e.moveHit=true;e.timer=0;e.strikeAt=s.frame;e.strike=m.key;e.strikeSpan=m.recover;
+    }
+   }
+   if(e.mode==="rush"&&--e.timer<=0){e.mode="recover";e.timer=m.recover;e.wait=m.wait;e.vx=0;e.kbLoad=0;e.kbPoise=0;
+    if(e.kind==="heavy"&&!e.moveHit)openHeavy(s,e);
+   }
+   }
+  }else if(e.mode==="recover"){e.vx*=.65;if(--e.timer<=0){
+   if(e.shed&&e.tailPending&&dist<=60&&vertical<22&&allowCommit(s,e)){
+    e.tailPending=false;beginSpecialWind(s,e,"tail",DUEL.tailWind);
+   }else{e.tailPending=false;e.mode="idle";e.wait=Math.max(e.wait,28);e.attackKind="";}
+  }}
+  // Resolve after the attack-specific state transition, so even an armored
+  // charge cannot overwrite a successful parry with its ordinary recovery.
+  if(e.parryAt===s.frame){
+   e.mode="recover";e.timer=Math.max(e.timer,DEFENSE.stagger);
+   e.wait=Math.max(e.wait,28);e.vx=0;e.moveHit=true;e.interrupted=false;
+   e.attackKind="";e.strike="";delete e.strikeAt;e.strikeSpan=0;
+   e.kbv=0;e.kbLoad=0;e.kbPoise=0;e.tailPending=false;
+   if(e.kind==="heavy")openHeavy(s,e);
+  }
+  if(wasCommitted&&wasNear&&!committed(e))s.commitGapUntil=Math.max(s.commitGapUntil||0,s.frame+DUEL.gap);
   let vxMove=e.vx;
   if(e.mode==="idle"&&Math.abs(e.kbv||0)>=COMBAT_PHYSICS.walkHold)vxMove=0;
   if(vxMove){
@@ -406,7 +555,7 @@ function updateShots(s){
  for(const q of s.shots){
   if(q.t<=0)continue;q.x+=q.v;q.t--;
   if(q.enemy){
-   if(Math.abs(q.x-s.p.x)<10&&Math.abs(q.y-(s.p.y-12))<13){hurt(s,q.x,1);q.t=0;}
+   if(Math.abs(q.x-s.p.x)<10&&Math.abs(q.y-(s.p.y-12))<13){if(hurt(s,q.x,q.damage||1))s.events.push("enemy-hit-"+(q.kind||"shot"));q.t=0;}
   }else{
    for(const e of s.enemies){
     const t=TYPES[e.kind];
@@ -448,12 +597,12 @@ function tick(s,input={}){
   if(pressed.left||pressed.up)moveCursor(s,-1);if(pressed.right||pressed.down)moveCursor(s,1);
   for(let i=0;i<4;i++)if(pressed["select"+i]&&alive(s,i))s.cursor=i;
   if(pressed.start||pressed.attack||pressed.jump){
-   if(alive(s,s.cursor)&&s.cursor!==s.active){s.active=s.cursor;s.p.attack=0;s.p.lunge=0;s.p.commit=0;s.brace=false;s.tag=30;if(s.forced){for(const e of s.enemies)if(e.alive&&Math.abs(e.x-s.p.x)<48)e.x=clamp(s.p.x+(Math.sign(e.x-s.p.x)||1)*48,12,LEVEL-12);s.p.inv=0;}s.forced=false;notify(s,ROSTER[s.active].name+" IN",60);bark(s,s.active,["I GOT THIS.","KEEP MOVING.","LOOK THERE!","HERE WE GO."][s.active]);}
+   if(alive(s,s.cursor)&&s.cursor!==s.active){s.active=s.cursor;s.p.attack=0;s.p.lunge=0;s.p.commit=0;s.p.parryUntil=0;s.guardActive=false;s.brace=false;s.tag=30;if(s.forced){for(const e of s.enemies)if(e.alive&&Math.abs(e.x-s.p.x)<48)e.x=clamp(s.p.x+(Math.sign(e.x-s.p.x)||1)*48,12,LEVEL-12);s.p.inv=0;}s.forced=false;notify(s,ROSTER[s.active].name+" IN",60);bark(s,s.active,["I GOT THIS.","KEEP MOVING.","LOOK THERE!","HERE WE GO."][s.active]);}
    s.mode="play";
   }
   return s;
  }
- if(pressed.start){s.mode="pause";s.cursor=s.active;return s;}
+ if(pressed.start){s.guardActive=false;s.p.parryUntil=0;s.mode="pause";s.cursor=s.active;return s;}
  s.elapsed++;if(s.bark&&++s.bark.age>s.bark.text.length*2+90)s.bark=null;if(s.noticeT>0)s.noticeT--;if(s.tag)s.tag--;if(s.drag)s.drag--;if(s.weak)s.weak--;
  for(const r of s.roster){if(r.cooldown)r.cooldown--;if(r.bullet>0)r.bullet--;if(r.chain&&--r.chain===0)r.combo=0;if(r.reload){if(--r.reload===0){r.readyDelay=1;r.mag=GUN.mag;}}else if(r.readyDelay)r.readyDelay--;if(r.guard)r.guard--;if(r.special)r.special--;}
  playerPhysics(s,input,pressed);if(s.mode!=="play")return s;
@@ -472,8 +621,8 @@ function tick(s,input={}){
 function textState(s){
  const o={mode:s.mode,day:s.day||12,frame:s.frame,cursor:s.cursor,active:ROSTER[s.active]?.name,roster:s.roster.map((r,i)=>({name:ROSTER[i].name,hp:r.hp,dead:r.dead,reload:r.reload,mag:r.mag,cig:r.cig,pipe:r.pipe,triageUsed:r.triageUsed})),event:s.event,events:s.events||[],bark:s.bark||null};
  if(s.endless)Object.assign(o,{endless:true,round:s.round});
- if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv},camera:s.camera,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
+ if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv,guard:!!s.guardActive,parryWindow:Math.max(0,(s.p.parryUntil||0)-s.frame+1)},camera:s.camera,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode,attack:e.attackKind||""})),shots:s.shots.filter(q=>q.t>0&&Math.abs(q.x-s.p.x)<180).map(q=>({kind:q.kind,x:+q.x.toFixed(1),y:+q.y.toFixed(1),v:+q.v.toFixed(2),enemy:!!q.enemy})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
  return o;
 }
-return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,COMBAT_PHYSICS,GUN,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
+return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,DEFENSE,DUEL,COMBAT_PHYSICS,GUN,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
 });

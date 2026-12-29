@@ -45,7 +45,7 @@ function input(){let i={...keys};if(touchMode){for(const k of touchKeys())i[k]=t
  if(standard.length){legacyPadIndex=null;pad=standard.find(activePad)||standard[0];}
  else{pad=pads.find(p=>p.index===legacyPadIndex)||pads.find(p=>p.buttons?.some(q=>q?.pressed));legacyPadIndex=pad?.index??null;}if(pad){let b=k=>!!pad.buttons?.[k]?.pressed;const active=!!pad.buttons?.some(q=>q?.pressed);if(active&&!padWasActive&&(!audio||audio.state!=="running"||audioBlocked))unlock();padWasActive=active;i.left ||=b(14)||pad.axes?.[0]<-.45;i.right ||=b(15)||pad.axes?.[0]>.45;i.up ||=b(12)||pad.axes?.[1]<-.45;i.down ||=b(13)||pad.axes?.[1]>.45;i.jump ||=b(0);i.attack ||=b(2)||b(3);i.start ||=b(9);}else padWasActive=false;return i;}
 function cueName(e){
- if(e==="kick-croc")return "attack-punch";if(e==="hunter-dodge")return "land";
+ if(e==="rotter-release")return "land";if(e==="heavy-guard-break")return "block";if(e==="scalie-shed")return "scale-break";if(e==="parry")return "block";if(e==="guard-block"||e==="guard-chip")return "brace-clyde";if(e==="kick-croc")return "attack-punch";if(e==="hunter-dodge")return "land";
  if(e==="attack")return ["attack-diego","attack-croc",s.roster[2].pipe?"attack-phil":"attack-punch",s.roster[3].combo===0?"attack-clyde-2":"attack-clyde-1"][s.active];
  return ({reload:"reload-croc",pull:"pull-clyde","boss-door":"door-lock","hunch-break":"scale-break"})[e]||e;
 }
