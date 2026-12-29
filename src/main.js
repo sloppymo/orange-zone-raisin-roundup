@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const C=window.OrangeCore,canvas=document.querySelector("#game"),ctx=canvas.getContext("2d",{alpha:false});
-let s=C.create(), keys={}, manual=false,muted=false,acc=0,last=0,step=1000/60, audio=null;const clips={};const playing=new Set();let wind=null,victoryMusic=null,padWasActive=false,audioBlocked=false,windBusy=false,legacyPadIndex=null;
+let s=C.create(), keys={}, manual=false,muted=false,acc=0,last=0,step=1000/60, audio=null;const clips={};const playing=new Set();let victoryMusic=null,padWasActive=false,audioBlocked=false,legacyPadIndex=null;
 const bindings={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyX:"jump",Space:"jump",KeyZ:"attack",Enter:"start",Escape:"start",Digit1:"select0",Digit2:"select1",Digit3:"select2",Digit4:"select3"};
 const controls=document.querySelector("#release-controls"),soundButton=document.querySelector("#enable-sound"),fullButton=document.querySelector("#fullscreen");
 const shell=document.querySelector("#shell"),gameFrame=document.querySelector("#game-frame"),touchLeft=document.querySelector("#touch-left"),touchRight=document.querySelector("#touch-right"),dpad=document.querySelector("#dpad"),touchSound=document.querySelector("#touch-sound");
@@ -58,7 +58,7 @@ if(soundButton)soundButton.addEventListener("click",()=>{muted=false;s.muted=fal
 function unlock(){audioBlocked=false;try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});}catch(_){}}
 addEventListener("keydown",e=>{if(e.target instanceof HTMLButtonElement)return;if(e.code==="KeyM"&&!e.repeat){muted=!muted;s.muted=muted;if(muted)silence();return;}if(e.code==="KeyF"&&!e.repeat){e.preventDefault();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{});return;}if(bindings[e.code]){e.preventDefault();if(e.repeat&&bindings[e.code]==="start")return;keys[bindings[e.code]]=true;if(!e.repeat)unlock();}});
 addEventListener("keyup",e=>{if(bindings[e.code]){if(!(e.target instanceof HTMLButtonElement))e.preventDefault();keys[bindings[e.code]]=false;}});
-function silence(){for(const el of playing)el.pause();playing.clear();victoryMusic=null;if(wind)wind.pause();}
+function silence(){for(const el of playing)el.pause();playing.clear();victoryMusic=null;}
 addEventListener("blur",()=>{keys={};touchClear();});document.addEventListener("visibilitychange",()=>{if(document.hidden){keys={};touchClear();last=0;acc=0;silence();}});
 const early=/[?#&]early-jump\b/.test(location.href);
 function input(){let i={...keys};if(touchMode){for(const k of touchKeys())i[k]=true;for(const value of touchPulse.values())for(const k of value)i[k]=true;touchPulse.clear();}if(early)i.early=true;let pads=[];try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p&&p.connected!==false);}catch(_){}
@@ -76,10 +76,10 @@ function clip(key){const source=window.OZ_ART?.sfx?.[key];if(!source)return null
 function onAudioError(e){if(e?.name==="NotAllowedError")audioBlocked=true;}
 function oneShot(key){if(audioBlocked||muted||document.hidden)return;const original=clip(key);if(!original||(playing.size>=18&&key!=="victory"))return;const el=original.cloneNode();el.volume=original.volume;playing.add(el);if(key==="victory"){if(victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);}victoryMusic=el;}let done=()=>{playing.delete(el);if(victoryMusic===el)victoryMusic=null;};el.addEventListener("ended",done,{once:true});el.addEventListener("error",done,{once:true});el.play().catch(e=>{onAudioError(e);done();});}
 function sound(events){
- if(!audio||audioBlocked||muted||document.hidden){if(wind)wind.pause();return;}
+ if(!audio||audioBlocked||muted||document.hidden)return;
  for(const e of new Set(events.map(cueName)))oneShot(e);
- if(s.mode==="play"){if(!wind){wind=clip("wind-loop");if(wind){wind.loop=true;wind.volume*=.8;}}if(wind&&wind.paused&&!windBusy){windBusy=true;wind.play().catch(onAudioError).finally(()=>{windBusy=false;});}}
- else if(wind)wind.pause();
+ // No perpetual wind loop: leave the quiet sections quiet.
+ // Combat, UI, warning and victory cues remain one-shot.
 }
 function tick(i=input()){const oldMode=s.mode,oldCursor=s.cursor,normalClear=oldMode==="victory"&&!s.endless;C.tick(s,normalClear?{...i,attack:false,jump:false}:i);if(normalClear){s.prev.attack=!!i.attack;s.prev.jump=!!i.jump;}if(oldMode==="victory"&&s.mode!=="victory"&&victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);victoryMusic=null;}window.OrangeRender.observe(s);const e=[...(s.events||[])];if(oldMode!==s.mode)e.push(({mission:"mission",pause:"pause",play:oldMode==="pause"?"unpause":"select-ok",gameover:"gameover",victory:"victory"})[s.mode]||"");if((s.mode==="select"||s.mode==="pause")&&oldCursor!==s.cursor)e.push("select-move");
  if(s.bark&&s.bark.age>0&&s.bark.age<=s.bark.text.length*2&&s.bark.age%6===0&&!e.some(k=>k.startsWith("cue-")))e.push("bark-tick");
