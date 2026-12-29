@@ -71,6 +71,26 @@ if(!window.OZScenery?.gates(ctx,s))for(let b of C.barriers(s)){let x=b.x-cam;if(
 for(let a of s.stashes||[])if(!a.taken){let x=a.x-cam,y=a.y+HUD;if(sprite(ctx,"raisins","idle",x,y,1,s.frame))continue;rect(ctx,x-6,y-8,13,9,"04");border(ctx,x-6,y-8,13,9,"27");txt(ctx,"R",x-1,y-6,"37");}
 for(let a of s.bonus||[])if(!a.taken){let x=a.x-cam,y=a.y+HUD;if(sprite(ctx,a.kind,"idle",x,y,1,s.frame))continue;rect(ctx,x-3,y-5,7,6,a.kind==="fruit"?"06":a.kind==="cig"?"37":"17");rect(ctx,x,y-7,2,2,"1A");}
 if(s.pipe&&!s.pipe.air){if(!sprite(ctx,"fx","pipe-ground",s.pipe.x-cam,s.pipe.y+HUD,1,0))rect(ctx,s.pipe.x-cam-7,s.pipe.y+HUD-2,14,2,"32");}
+// The ambusher is painted behind the foreground actors, climbing out of
+// a dark background recess. Integer-only reveal, no flashes or alpha.
+if(s.ambush){
+ const a=s.ambush,x=Math.round(a.x-cam),y=C.GROUND+HUD;
+ if(a.edge){
+  if(a.t===0)sprite(ctx,a.kind,"walk",x,y,1,a.walk);
+  // Fixed rear-edge cue until the body enters; playfield clip reveals
+  // its ordinary native-pixel sprite from left to right.
+  rect(ctx,2,y-36,7,12,"0F");
+  rect(ctx,4,y-35,3,6,"37");rect(ctx,4,y-27,3,2,"37");
+ }else{
+ const age=C.AMBUSH.reveal-a.t,visible=Math.max(3,Math.min(24,Math.floor(age*24/C.AMBUSH.reveal)));
+ rect(ctx,x-11,y-3,22,4,"0F");rect(ctx,x-9,y-2,18,1,"07");
+ ctx.save();ctx.beginPath();ctx.rect(x-14,y-visible,28,visible);ctx.clip();
+ sprite(ctx,a.kind,"walk",x,y+24-visible,a.face,age);
+ ctx.restore();
+ // A fixed amber cue is legible against the dark background.
+ rect(ctx,x-2,y-36,5,10,"0F");rect(ctx,x-1,y-35,3,5,"37");rect(ctx,x-1,y-28,3,2,"37");
+ }
+}
 let biting=null;
 // A short, palette-only streak from the Hunter's actual previous position to its
 // actual dodge destination. Never move its painted collision silhouette.

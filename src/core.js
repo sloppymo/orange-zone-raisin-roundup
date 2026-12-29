@@ -41,6 +41,17 @@ platform(ARENA,138,214,140);platform(ARENA,156,200,116);
 const FLOORS=SEGMENTS.concat(PLATS).map(([a,b,y])=>({a,b,y,ground:y===GROUND}));
 const STASHES=[{x:screen(4,146),y:116},{x:screen(13,167),y:92},{x:screen(ARENA,178),y:104}];
 const CHECKS=[{x:24,at:0,gate:0},{x:screen(8,24),at:screen(8,24),gate:1},{x:screen(16,24),at:screen(16,24),gate:2}];
+// Six one-time arrivals per raid, four from scenery and two from the rear screen, not an endless random spawn
+// loop. The first crosses the yard, two interrupt the rifle lanes, and the
+// last presses the barn crowd. No boss, checkpoint, door or pit spawns.
+const AMBUSH={reveal:32,linger:24,grace:26,pursuit:1.3,edgeWarn:18,edgeSpeed:2.4,edgeLinger:110,slots:[
+ {at:screen(6,90),kind:"zed"},
+ {at:screen(10,124),kind:"hunter"},
+ {at:screen(19,100),kind:"zed"},
+ {at:screen(21,106),kind:"hunter"},
+ {at:screen(12,174),kind:"zed",edge:true},
+ {at:screen(20,168),kind:"hunter",edge:true}
+]};
 const ENEMY_SEEDS=[];
 function spawn(n,kind,x,y=GROUND){ENEMY_SEEDS.push([kind,screen(n,x),y]);}
 // The yard: one new idea per screen, then the first crowd.
@@ -278,7 +289,7 @@ function finishEnemyMove(s,e,m,dist,vertical){
  s.events.push("enemy-"+m.key);
 }
 function person(c){return {hp:c.hp,dead:false,mag:GUN.mag,burstShots:0,reload:0,bullet:0,chain:0,pipe:true,cooldown:0,triageUsed:false,guard:0,guardStamina:DEFENSE.capacity[ROSTER.indexOf(c)],guardRefillAt:0,combo:0,special:0,ultUsed:false,cig:false,tenacious:false,cast:0,castKind:""};}
-function newRun(index=0,day=12,opts={}){return {day,mode:"play",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,roster:ROSTER.map(person),active:index,cursor:index,p:{x:24,y:GROUND,vx:0,vy:0,face:1,on:true,inv:0,anim:0,attack:0,lunge:0,commit:0},checkIndex:0,camera:0,safeX:24,safeY:GROUND,tag:0,deathTimer:0,drag:0,weak:0,bossLocked:false,frame:0,elapsed:0,stashes:STASHES.map(s=>({...s,taken:false})),enemies:raidEnemies(opts),shots:[],effects:[],pipe:null,bonus:PICKUPS.map(b=>({...b,taken:false})),score:0,notice:"FIND THREE RAISIN STASHES",noticeT:140,prev:{},gameOver:false,won:false,deathCount:0,event:"",events:[],bossWait:0};}
+function newRun(index=0,day=12,opts={}){return {day,mode:"play",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,roster:ROSTER.map(person),active:index,cursor:index,p:{x:24,y:GROUND,vx:0,vy:0,face:1,on:true,inv:0,anim:0,attack:0,lunge:0,commit:0},checkIndex:0,camera:0,safeX:24,safeY:GROUND,tag:0,deathTimer:0,drag:0,weak:0,bossLocked:false,frame:0,elapsed:0,stashes:STASHES.map(s=>({...s,taken:false})),enemies:raidEnemies(opts),ambushSlots:AMBUSH.slots.map(()=>"new"),ambush:null,shots:[],effects:[],pipe:null,bonus:PICKUPS.map(b=>({...b,taken:false})),score:0,notice:"FIND THREE RAISIN STASHES",noticeT:140,prev:{},gameOver:false,won:false,deathCount:0,event:"",events:[],bossWait:0};}
 function create(day=12,opts={}){return {day,mode:"title",...(opts.endless?{endless:true,round:roundNumber(opts.round)}:{}),knockback:opts.knockback!==false,deathRecoil:opts.deathRecoil!==false,cursor:0,frame:0,prev:{},roster:ROSTER.map(person),active:0,event:""};}
 function alive(s,i){return !!s.roster[i]&&!s.roster[i].dead&&s.roster[i].hp>0;}
 function count(s){return s.stashes.filter(x=>x.taken).length;}
@@ -477,6 +488,7 @@ function hurt(s,fromX,damage=1,force=false,attacker=null){
  return true;
 }
 function lose(s,pit){
+ s.ambush=null;
  const i=s.active,r=s.roster[i];if(r.dead)return;
  r.hp=0;r.dead=true;r.reload=0;r.cast=0;s.p.lunge=0;s.p.commit=0;s.deathCount++;
  notify(s,ROSTER[i].name+" IS DOWN.",155);bark(s,i,ROSTER[i].name+" IS DOWN.");s.p.x=s.safeX;s.p.y=s.safeY;s.p.vx=0;s.p.vy=0;s.p.inv=0;
@@ -485,7 +497,7 @@ function lose(s,pit){
 function recoverPit(s){
  const p=s.p,r=s.roster[s.active];if(p.early)p.early=0;p.lunge=0;p.commit=0;
  if(r.hp>1)hurt(s,p.x,1,true);else p.inv=60;
- if(s.mode==="play"){p.x=s.safeX;p.y=s.safeY;p.vx=0;p.vy=0;p.inv=60;notify(s,"PIT: -1 PIP",90);}
+ if(s.mode==="play"){s.ambush=null;p.x=s.safeX;p.y=s.safeY;p.vx=0;p.vy=0;p.inv=60;notify(s,"PIT: -1 PIP",90);}
 }
 function playerPhysics(s,input,pressed){
  const p=s.p,c=ROSTER[s.active],r=s.roster[s.active],wasOn=p.on;
@@ -543,6 +555,62 @@ function playerPhysics(s,input,pressed){
  }}
  if(r.cast>0&&!(s.active===1&&r.castKind==="ultimate"&&r.cast===1&&!p.on)&&--r.cast===0){if(r.castKind==="triage"){for(let j=1;j<4;j++)if(alive(s,j))s.roster[j].hp=Math.min(ROSTER[j].hp,s.roster[j].hp+1);notify(s,"TRIAGE TEAM +1",90);}else for(const e of s.enemies)if(e.alive&&e.x>=s.camera&&e.x<s.camera+W)hit(s,e,3,(Math.sign(e.x-s.p.x)||s.p.face)*.7,10,"ult");r.castKind="";}
 }
+function ambushFloorClear(s,x){
+ const p=s.p,b=bounds(s),floor=onFloor(x);
+ return !s.bossLocked&&!!floor&&onFloor(p.x)===floor&&x>=floor[0]+12&&x<floor[1]-12&&x>=b.left+12&&x<=b.right-12&&!CHECKS.some(c=>Math.abs(x-c.x)<54);
+}
+function ambushValid(s,x,initial=false){
+ const p=s.p;
+ if(!ambushFloorClear(s,x)||x<s.camera+10||x>s.camera+W-10)return false;
+ if(s.enemies.some(e=>e.alive&&Math.abs(e.y-GROUND)<20&&Math.abs(e.x-x)<24))return false;
+ return !initial||Math.abs(p.x-x)>=34;
+}
+function updateAmbush(s,fromX){
+ const p=s.p;
+ if(s.bossLocked){s.ambush=null;return;}
+ // Only a real crossing arms the site. Jumping through may defer the
+ // warning until landing within the short zone, but never teleport it.
+ for(let i=0;i<AMBUSH.slots.length;i++){
+  const a=AMBUSH.slots[i];
+  if(s.ambushSlots[i]==="new"&&fromX<a.at&&p.x>=a.at&&p.x-fromX<6)s.ambushSlots[i]="armed";
+  if(s.ambushSlots[i]==="armed"&&(p.x>a.at+78||p.x<a.at-32))s.ambushSlots[i]="spent";
+ }
+ if(s.ambush){
+  const a=s.ambush;
+  if(a.t>0)a.t--;
+  if(a.t>0)return;
+  if(a.edge){
+   // An actual world-space approach from the preceding screen, rather
+   // than a teleport to the camera edge. Clip the sprite during entry.
+   // No attacks or collision before the whole body has entered.
+   if(!ambushFloorClear(s,a.x)){s.ambush=null;return;}
+   const nx=a.x+AMBUSH.edgeSpeed;
+   if(nx<=p.x-18&&ambushFloorClear(s,nx))a.x=nx;
+   a.walk++;
+  }
+  // A player can retreat or leave the screen. Never release directly on
+  // top of them or on top of a different foe; bounded wait then cancel.
+  if(Math.abs(a.x-p.x)>=18&&ambushValid(s,a.x)){
+   const e=newEnemy([a.kind,a.x,GROUND],s.enemies.length);
+   e.ambush=true;e.edgeAmbush=!!a.edge;e.face=Math.sign(p.x-a.x)||-p.face;e.wait=AMBUSH.grace;e.moveCool=AMBUSH.grace;
+   // Keep the same round health increment as the other ordinary foes.
+   const bonus=s.endless?Math.floor((s.round-1)/3):0;e.hp+=bonus;e.max+=bonus;
+   s.enemies.push(e);s.events.push("ambush-emerged");s.ambush=null;
+  }else if(--a.linger<=0)s.ambush=null;
+  return;
+ }
+ if(!p.on||p.climb||Math.abs(p.y-GROUND)>1||s.enemies.some(e=>e.ambush&&e.alive&&Math.abs(e.x-p.x)<180))return;
+ const slot=s.ambushSlots.indexOf("armed");
+ if(slot<0)return;
+ const spec=AMBUSH.slots[slot];
+ const edge=!!spec.edge;
+ const x=edge?(p.face===1&&ambushFloorClear(s,s.camera-14)?s.camera-14:undefined):
+  [44,52,36,60].map(d=>Math.round(p.x-p.face*d)).find(x=>ambushValid(s,x,true));
+ if(x===undefined)return;
+ s.ambushSlots[slot]="spent";
+ s.ambush={slot,kind:spec.kind,x,face:Math.sign(p.x-x)||p.face,t:edge?AMBUSH.edgeWarn:AMBUSH.reveal,linger:edge?AMBUSH.edgeLinger:AMBUSH.linger,edge,walk:0};
+ s.events.push("ambush-warning");
+}
 function enemies(s){
  const p=s.p;
  for(const e of s.enemies){
@@ -572,7 +640,7 @@ function enemies(s){
    else if(e.wait===0&&canEnemyMove(s,e,dist,vertical))beginEnemyMove(s,e,enemyMove(e.kind));
    else if(e.kind==="hunter"&&e.wait===0&&dist<104&&dist>26&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=36;e.vx=0;s.event="cue-hunter";s.events.push(s.event);}
    else if(e.kind==="shriek"&&e.wait===0&&dist<125&&allowCommit(s,e)){e.mode="wind";e.attackKind="";e.strikeSpan=0;e.timer=40;e.vx=0;s.event="cue-shriek";s.events.push(s.event);}
-   else if(dist<(alerted(s,e)?Math.max(t.range,GUNFIRE.notice):t.range)&&vertical<22){e.vx=dist>t.reach-2?dir*t.speed:0;}
+   else if(dist<(e.ambush?Math.max(110,t.range):alerted(s,e)?Math.max(t.range,GUNFIRE.notice):t.range)&&vertical<22){e.vx=dist>t.reach-2?dir*(e.ambush?AMBUSH.pursuit:t.speed):0;}
    else e.vx=0;
   }else if(e.mode==="wind"){
    e.vx=0;
@@ -705,7 +773,8 @@ function tick(s,input={}){
  if(pressed.start){s.guardActive=false;s.p.parryUntil=0;s.mode="pause";s.cursor=s.active;return s;}
  s.elapsed++;if(s.bark&&++s.bark.age>s.bark.text.length*2+90)s.bark=null;if(s.noticeT>0)s.noticeT--;if(s.tag)s.tag--;if(s.drag)s.drag--;if(s.weak)s.weak--;
  for(const r of s.roster){if(r.cooldown)r.cooldown--;if(r.bullet>0)r.bullet--;if(r.chain&&--r.chain===0)r.combo=0;if(r.reload){if(--r.reload===0){r.readyDelay=1;r.mag=GUN.mag;}}else if(r.readyDelay)r.readyDelay--;if(r.guard)r.guard--;if(r.special)r.special--;}
- playerPhysics(s,input,pressed);if(s.mode!=="play")return s;
+ const fromX=s.p.x;playerPhysics(s,input,pressed);if(s.mode!=="play"){s.ambush=null;return s;}
+ updateAmbush(s,fromX);
  enemies(s);if(s.mode!=="play")return s;
  updateShots(s);if(s.mode!=="play")return s;
  for(const e of s.effects)e.t--;s.effects=s.effects.filter(e=>e.t>0);
@@ -721,8 +790,8 @@ function tick(s,input={}){
 function textState(s){
  const o={mode:s.mode,day:s.day||12,frame:s.frame,cursor:s.cursor,active:ROSTER[s.active]?.name,roster:s.roster.map((r,i)=>({name:ROSTER[i].name,hp:r.hp,dead:r.dead,reload:r.reload,mag:r.mag,cig:r.cig,pipe:r.pipe,triageUsed:r.triageUsed,guardStamina:r.guardStamina,guardCapacity:DEFENSE.capacity[i]})),event:s.event,events:s.events||[],bark:s.bark||null};
  if(s.endless)Object.assign(o,{endless:true,round:s.round});
- if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv,guard:!!s.guardActive,parryWindow:Math.max(0,(s.p.parryUntil||0)-s.frame+1)},camera:s.camera,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode,attack:e.attackKind||""})),shots:s.shots.filter(q=>q.t>0&&Math.abs(q.x-s.p.x)<180).map(q=>({kind:q.kind,x:+q.x.toFixed(1),y:+q.y.toFixed(1),v:+q.v.toFixed(2),enemy:!!q.enemy})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
+ if(s.p)Object.assign(o,{coordinateSystem:"world pixels, x right, feet y down, HUD separate",player:{x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),vx:+s.p.vx.toFixed(2),vy:+s.p.vy.toFixed(2),on:s.p.on,inv:s.p.inv,guard:!!s.guardActive,parryWindow:Math.max(0,(s.p.parryUntil||0)-s.frame+1)},camera:s.camera,ambush:s.ambush?{...s.ambush}:null,checkpoint:s.checkIndex,raisins:count(s),stashes:s.stashes,enemies:s.enemies.filter(e=>e.alive&&Math.abs(e.x-s.p.x)<160).map(e=>({kind:e.kind,x:+e.x.toFixed(1),hp:e.hp,y:+e.y.toFixed(1),state:e.mode,attack:e.attackKind||""})),shots:s.shots.filter(q=>q.t>0&&Math.abs(q.x-s.p.x)<180).map(q=>({kind:q.kind,x:+q.x.toFixed(1),y:+q.y.toFixed(1),v:+q.v.toFixed(2),enemy:!!q.enemy})),bossAlive:s.enemies.find(e=>e.kind==="scalie").alive,boss:{hp:s.enemies.find(e=>e.kind==="scalie").hp,armor:s.enemies.find(e=>e.kind==="scalie").armor,mode:s.enemies.find(e=>e.kind==="scalie").mode},tag:s.tag,barriers:barriers(s),pipe:s.pipe,notice:s.notice,elapsed:s.elapsed});
  return o;
 }
-return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,DEFENSE,DUEL,COMBAT_PHYSICS,SCALIE_CHARGE,GUN,GUNFIRE,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
+return {W,H,HUD,PLAY,LEVEL,GROUND,ROSTER,FLOORS,SEGMENTS,PLATS,LADDERS,CHECKS,TYPES,ENEMY_MOVES,AMBUSH,DEFENSE,DUEL,COMBAT_PHYSICS,SCALIE_CHARGE,GUN,GUNFIRE,PUNCH,PIPE,create,newRun,tick,textState,groundAt,count,barriers,bounds};
 });
