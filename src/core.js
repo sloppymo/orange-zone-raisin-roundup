@@ -765,7 +765,7 @@ function tick(s,input={}){
   if(pressed.left||pressed.up)moveCursor(s,-1);if(pressed.right||pressed.down)moveCursor(s,1);
   for(let i=0;i<4;i++)if(pressed["select"+i]&&alive(s,i))s.cursor=i;
   if(pressed.start||pressed.attack||pressed.jump){
-   if(alive(s,s.cursor)&&s.cursor!==s.active){s.active=s.cursor;s.p.attack=0;s.p.lunge=0;s.p.commit=0;s.p.parryUntil=0;s.guardActive=false;s.brace=false;s.tag=30;if(s.forced){for(const e of s.enemies)if(e.alive&&Math.abs(e.x-s.p.x)<48)e.x=clamp(s.p.x+(Math.sign(e.x-s.p.x)||1)*48,12,LEVEL-12);s.p.inv=0;}s.forced=false;notify(s,ROSTER[s.active].name+" IN",60);bark(s,s.active,["I GOT THIS.","KEEP MOVING.","LOOK THERE!","HERE WE GO."][s.active]);}
+   if(alive(s,s.cursor)&&s.cursor!==s.active){s.active=s.cursor;s.p.attack=0;s.p.lunge=0;s.p.commit=0;s.p.parryUntil=0;s.guardActive=false;s.brace=false;s.tag=30;if(s.forced){for(const e of s.enemies)if(e.alive&&Math.abs(e.x-s.p.x)<48)e.x=clampEnemyX(s,e,s.p.x+(Math.sign(e.x-s.p.x)||1)*48,true);s.p.inv=0;}s.forced=false;notify(s,ROSTER[s.active].name+" IN",60);bark(s,s.active,["I GOT THIS.","KEEP MOVING.","LOOK THERE!","HERE WE GO."][s.active]);}
    s.mode="play";
   }
   return s;
