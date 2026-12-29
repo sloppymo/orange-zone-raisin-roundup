@@ -115,9 +115,9 @@ const ENEMY_MOVES={
  shriek:{key:"gouge",wind:30,cool:230,max:34,damage:1,recover:38,wait:120},
  scalie:{key:"backhand",wind:34,cool:210,max:18,vert:18,damage:2,recover:54,wait:100}
 };
-// Combat 2. Croc: five rounds, then a short reload; planted rounds hit harder and come faster than rounds fired on the move.
+// Croc: five rounds, then a deterministic 1.8-second reload (1.1 with cigarettes); planted rounds hit harder and come faster.
 // Range is set by the stance at the trigger pull: `life` is ticks of flight at 4.6 px, so planted rounds reach 128.8 px and walking rounds 92.
-const GUN={mag:5,planted:{gap:11,damage:2,life:28},moving:{gap:20,damage:1,life:20},reload:72,reloadCig:44};
+const GUN={mag:5,planted:{gap:11,damage:2,life:28},moving:{gap:20,damage:1,life:20},reload:108,reloadCig:66};
 // Croc's planted range is longer than any foe's eyesight, so gunfire is what they answer. Only his rounds do this, and every
 // answer is an attack or stance they already had, with its full warning. alert: ticks a shot foe and its neighbours within
 // `near` keep coming from up to `notice` px. weave: a Hunter's second dodge may follow the first this closely. guard: how long
