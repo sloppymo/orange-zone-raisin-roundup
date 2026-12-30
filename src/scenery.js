@@ -98,22 +98,25 @@ function put(ctx,key,x,y){const f=A().frames&&A().frames[key];if(!f||!img(f.shee
 const say=(ctx,t,x,y,ink,font)=>A().text(ctx,t,x,y,A().ink[ink]||ink,font);
 const mid=(ctx,t,cx,y,ink,font)=>say(ctx,t,Math.floor(cx-A().textWidth(t,font)/2),y,ink,font);
 // Level: only when the art was baked from exactly this collision, so a ledge you see is always a ledge you can stand on.
-function level(ctx,s){const L=A().level;if(!L||L.geometry!==geometry)return false;const f=img(L.far.sheet),p=img(L.play.sheet);if(!f||!p)return false;const cam=s.camera||0,camI=Math.floor(cam),farCam=Math.floor(cam*L.far.scroll),fr=Math.floor(s.elapsed??s.frame??0);
- ctx.drawImage(f,farCam,0,W,192,0,L.y,W,192);drawMidAmbient(ctx,f,L.y,cam,farCam,camI,fr);ctx.drawImage(p,camI,0,W,192,0,L.y,W,192);drawNearAmbient(ctx,p,L.y,camI,fr);
+function level(ctx,s,sky){const L=A().level;if(!L||L.geometry!==geometry)return false;const f=img(L.far.sheet),p=img(L.play.sheet);if(!f||!p)return false;const cam=s.camera||0,camI=Math.floor(cam),farCam=Math.floor(cam*L.far.scroll),fr=Math.floor(s.elapsed??s.frame??0);
+ ctx.drawImage(f,farCam,0,W,192,0,L.y,W,192);drawMidAmbient(ctx,f,L.y,cam,farCam,camI,fr);if(sky)sky(ctx,s);ctx.drawImage(p,camI,0,W,192,0,L.y,W,192);drawNearAmbient(ctx,p,L.y,camI,fr);
  if(s.enemies){const boss=s.enemies.find(e=>e.kind==="scalie"),open=C.count(s)===3&&!boss.alive;put(ctx,"door/exit/"+(open?1:0),C.LEVEL-32-cam,184);if(cam>C.LEVEL-2*W)put(ctx,"door/arena/"+(s.bossLocked?1:0),C.LEVEL-W-cam,184);}
  return true;}
 function gates(ctx,s){if(!A().frames||!A().frames["gate/stash/0"]||!img("doors")||!img("doors_kit"))return false;for(const b of C.barriers(s)){const x=b.x-(s.camera||0);if(x>-30&&x<W+12)put(ctx,"gate/"+(b.kind==="heavy"?"heavy":"stash")+"/0",x,184);}return true;}
 function hud(ctx,s){const h=A().hud;if(!h||!img("ui"))return false;ctx.fillStyle="#000000";ctx.fillRect(0,0,W,32);put(ctx,"ui/title/0",h.title[0],h.title[1]);
  NAMES.forEach((n,i)=>{const r=s.roster[i],[x,y]=h.names[n];say(ctx,C.ROSTER[i].name,x,y,r.dead?"dead":"text","hud");if(i===s.active)put(ctx,"ui/arrow/0",x+h.arrow_dx,h.arrow_y);for(let j=0;j<C.ROSTER[i].hp;j++)put(ctx,"ui/pip-"+(r.dead?"dead":j<r.hp?n:"empty")+"/0",x+j*h.pip_step,h.pips_y);});
- ctx.fillStyle=A().ink.line;ctx.fillRect(h.divider[0],h.divider[1],1,h.divider[2]);say(ctx,s.endless?"ROUND "+s.round:"STAGE 1",h.day[0],h.day[1],"text","hud");
+ ctx.fillStyle=A().ink.line;ctx.fillRect(h.divider[0],h.divider[1],1,h.divider[2]);say(ctx,s.endless?"ROUND "+s.round:"STAGE "+(s.farm?.act||1),h.day[0],h.day[1],"text","hud");
  const boss=s.enemies&&s.enemies.find(e=>e.kind==="scalie");
- if(s.bossLocked&&boss&&boss.alive){say(ctx,"SCALIE",h.raisins[0],h.raisins[1],"title","hud");const n=Math.ceil(48*(boss.hp+boss.armor)/(boss.max+boss.maxArmor));ctx.fillStyle=A().ink.dead;ctx.fillRect(200,28,48,3);ctx.fillStyle=A().ink.title;ctx.fillRect(200,28,n,3);}
+ if(s.bossLocked&&boss&&boss.alive){say(ctx,"SCALIE",h.raisins[0],h.raisins[1],"title","hud");const n=Math.ceil(48*(boss.hp+boss.armor)/(boss.max+(s.farm?12:boss.maxArmor)));ctx.fillStyle=A().ink.dead;ctx.fillRect(200,28,48,3);ctx.fillStyle=A().ink.title;ctx.fillRect(200,28,n,3);
+  if(s.farm&&boss.armor){const life=Math.ceil(48*boss.hp/(boss.max+12));ctx.fillStyle="#61d3e3";ctx.fillRect(200+life,28,n-life,3);}
+ }
  else say(ctx,"RAISINS "+(s.stashes?C.count(s):0)+"/3",h.raisins[0],h.raisins[1],"text","hud");return true;}
 function screen(ctx,s){const D=A().screens&&A().screens[s.mode];if(!D||!img(D.bg))return false;const pick=s.mode==="select"||s.mode==="pause";if(pick&&(!img("portraits")||!img("portraits_kit")||!img("ui")))return false;
  ctx.drawImage(img(D.bg),0,0);
  D.lines.forEach((l,i)=>{let t=l.t.replace("{day}",s.day);if(i===0&&s.mode==="pause"&&s.forced)t="CHOOSE A SURVIVOR";if(s.endless){if(s.mode==="mission"&&i===0)t="ROUND "+s.round;if(s.mode==="victory"){if(i===0)t="ROUND "+s.round+" CLEAR!";if(i===2)t="NEXT: ROUND "+Math.min(9999,s.round+1);if(i===3)t=s.endRaidConfirm?"START TO END RUN":"START TO CONTINUE";}if(s.mode==="gameover"&&i===1)t="ROUNDS CLEARED "+(s.round-1);}mid(ctx,t,W/2,l.y,l.ink,l.font);});
+ if(s.farm&&s.mode==="victory")mid(ctx,"SECRETS "+s.farm.found+"/3    "+Math.floor(s.elapsed/3600)+"M "+Math.floor(s.elapsed/60%60)+"S",W/2,58,"line","hud");
  if(s.endless&&s.mode==="victory")mid(ctx,s.endRaidConfirm?"END RUN? UP TO CANCEL":"DOWN TO END RUN",W/2,58,"line","hud");
- if(s.mode==="title"){ctx.fillStyle="#000000";ctx.fillRect(45,185,166,23);mid(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",W/2,188,"title","screen");mid(ctx,"LEFT / RIGHT TO CHANGE",W/2,200,"text","hud");}
+ if(s.mode==="title"){ctx.fillStyle="#000000";ctx.fillRect(76,108,104,13);mid(ctx,"DIRECTOR'S CUT",128,111,"text","hud");ctx.fillStyle="#000000";ctx.fillRect(45,185,166,23);mid(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",W/2,188,"title","screen");mid(ctx,"LEFT / RIGHT TO CHANGE",W/2,200,"text","hud");}
  if(D.cast)NAMES.forEach((n,i)=>{if(!s.roster[i].dead)put(ctx,n+"/idle/0",D.cast.x[i],D.cast.y);});
  if(pick){NAMES.forEach((n,i)=>{const x=D.slots[i],r=s.roster[i],m=C.ROSTER[i].hp;put(ctx,"portrait/"+n+"/0",x,D.slotY);if(r.dead)put(ctx,"ui/dead-cross/0",x,D.slotY);mid(ctx,C.ROSTER[i].name,x+16,D.nameY,r.dead?"dead":"text","hud");for(let j=0;j<m;j++)put(ctx,"ui/pip-"+(r.dead?"dead":j<r.hp?n:"empty")+"/0",x+16-Math.floor((m*6-1)/2)+j*6,D.pipsY);});
   put(ctx,"ui/cursor/"+(0),D.slots[s.cursor],D.slotY);const t=D.info[s.cursor];mid(ctx,t[0],W/2,D.infoY[0],"text","screen");mid(ctx,t[1],W/2,D.infoY[1],"line","hud");mid(ctx,s.cursor===1?"RIFLE / AIR KICK":t[2],W/2,D.infoY[2],"text","hud");}

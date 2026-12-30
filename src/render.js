@@ -59,12 +59,167 @@ function silo(ctx,x,y){rect(ctx,x,y-107,37,107,"0B");rect(ctx,x+4,y-115,29,8,"0B
 function house(ctx,x,y,blue=true){let a=blue?"0C":"06",b=blue?"22":"17";rect(ctx,x,y-69,118,69,a);for(let j=0;j<8;j++)rect(ctx,x,y-65+j*8,118,1,b);for(let j=0;j<24;j++){rect(ctx,x-6+j*3,y-70-j,132-j*6,1,blue?"07":"06");}rect(ctx,x+90,y-103,11,18,"07");rect(ctx,x+49,y-38,26,38,"0F");border(ctx,x+47,y-40,30,40,"07");for(let i of [15,90]){rect(ctx,x+i,y-47,17,22,"0F");border(ctx,x+i,y-47,17,22,b);rect(ctx,x+i+3,y-44,11,16,"3A");rect(ctx,x+i+8,y-45,2,19,"07");rect(ctx,x+i+1,y-37,15,2,"07");}}
 function barn(ctx,x,y){rect(ctx,x,y-84,155,84,"06");for(let i=0;i<155;i+=12)rect(ctx,x+i,y-84,2,84,"07");for(let j=0;j<26;j++)rect(ctx,x-4+j*2,y-85-j,163-j*4,1,"07");rect(ctx,x+48,y-52,60,52,"0F");border(ctx,x+46,y-54,64,54,"17");rect(ctx,x+74,y-76,15,18,"0F");border(ctx,x+73,y-77,17,20,"17");line(ctx,x+48,y-50,x+74,y-24,"06");line(ctx,x+107,y-50,x+81,y-24,"06");}
 function backdrop(ctx,cam){rect(ctx,0,32,W,192,"0F");for(let i=Math.floor(cam/2/91)-1;i<=Math.ceil((cam/2+W)/91);i++){tree(ctx,i*91-cam*.5,184);}let n=Math.floor(cam/256)+1;for(let i=Math.max(1,n-1);i<=Math.min(21,n+2);i++){let x=(i-1)*256-cam;if(i>=9&&i<=15){silo(ctx,x+37,184);silo(ctx,x+124,184);rect(ctx,x+84,69,10,115,"07");for(let r=75;r<182;r+=13)rect(ctx,x+84,r,10,2,"17");}else if(i>=16){barn(ctx,x+45,184);}else if(i===4){house(ctx,x+55,184,true);}else{for(let k=0;k<256;k+=29){rect(ctx,x+k,158,3,26,"07");rect(ctx,x+k,160,28,2,"07");rect(ctx,x+k,173,28,2,"07");}}}}
-function world(ctx,s){const cam=s.camera||0;ctx.save();ctx.beginPath();ctx.rect(0,32,W,192);ctx.clip();const baked=window.OZScenery?.level(ctx,s);if(!baked){backdrop(ctx,cam);
+// Native-pixel foreground. Motion comes from positions, never screen flashes.
+function farmSky(ctx,s){
+ const f=s.farm,cam=s.camera,t=s.elapsed;
+ const box=(...a)=>rect(ctx,...a);
+ const moonX=205-Math.floor(cam/58),ink=f.act===3?"16":"17";
+ for(let i=-15;i<=15;i++){
+  const w=Math.floor(Math.sqrt(225-i*i));
+  box(moonX-w,59+i,2*w,1,i<-4?"27":ink);
+ }
+ for(let i=0;i<5;i++)box(moonX-26+i*4,61+i*3,18+i*3,1,"0F");
+ for(let j=0;j<4;j++){
+  const x=256-(Math.floor(t/3)+j*13)%290,y=52+j*4+Math.round(Math.sin(t/30+j)*4);
+  const tip=(Math.floor(t/10)+j)%2?1:-1;
+  box(x,y,3,1,"0C");box(x-2,y+tip,2,1,"0C");box(x+3,y+tip,2,1,"0C");
+ }
+}
+function farmScene(ctx,s){
+ const f=s.farm,cam=s.camera,t=s.elapsed;
+ const box=(...a)=>rect(ctx,...a);
+ if(f.act===3)for(let i=0;i<24;i++){
+  const h=(i*31+Math.floor(t/(2+i%3)))%134;
+  box((i*79+Math.floor(h/2)-cam)&255,181-h,1+i%2,1,h>78?"06":i%3?"16":"27");
+ }
+ if(f.act===1&&s.stashes[0].taken&&cam<1200){
+  // The farmhouse windows have eyes once the pantry is open.
+  for(let j=0;j<3;j++){
+   const a=884+j*36-cam;
+   box(a,94,22,24,"07");box(a+1,95,20,21,"0F");
+   const shift=Math.max(-3,Math.min(3,(s.p.x-a-cam)/12));
+   for(const d of [6,12])box(a+d+shift,103+j%2*3,3,2,"16");
+   box(a-1,98,24,2,"17");box(a-1,111,24,3,"17");
+  }
+ }
+ if(f.finish){
+  const a=96-f.finish;
+  for(let i=0;i<24;i++){
+   const h=a-(i*7%52);
+   if(h<0)continue;
+   const x=(i*83)%256,y=70+.082*h*h;
+   if(y>182)continue;
+   box(x,y,3+i%4,3,"07");box(x,y,2+i%4,1,"27");
+  }
+ }
+ if(f.title){
+  const w=Math.min(76,(116-f.title)*5,f.title*5);
+  box(128-w,39,w*2,16,"0F");box(128-w,54,w*2,1,"17");
+  if(w===76)center(ctx,["","I   THE OUTBREAK","II   HAYWIRE","III   THE HUNT"][f.act],43,"37");
+ }
+ for(const n of [9,21]){
+  const x=(n-1)*256+(n===9?110:36)-cam;
+  if(x<-130||x>266)continue;
+  const span=f.bridges.find(q=>q.a===x+cam);
+  if(span){
+   for(let j=0;j<span.b-span.a;j+=6){
+    box(x+j,160,5,4,"07");box(x+j,160,5,1,"27");
+   }
+  }else{
+   box(x-7,144,14,12,"0F");border(ctx,x-7,144,14,12,"1C");
+   for(let i=0;i<4;i++)box(x-3+i,148+i,7-i*2,1,"2C");
+  }
+ }
+ for(const b of f.props){
+  const x=b.x-cam,y=b.y+HUD;
+  if(x<-130||x>280)continue;
+  // Scalie watches through the slats and tears the lashings on approach.
+  if(b.kind==="fall"){
+   box(x-16,61,32,23,"07");box(x-14,62,28,21,"0F");
+   for(const d of [-1,1]){
+    const a=x+14*d;
+    box(a,61,2,23,"17");
+    if(!b.broken){
+     box(x+(d<0?-8:3),69,5,2,b.t?"37":"17");
+     box(x+d*5,69,1,3,"0F");
+     box(x+(d<0?-10:3),67,7,2,"0C");
+     const reach=b.t?Math.min(9,Math.floor((56-b.t)/2),Math.floor(b.t/2)):0;
+     for(let i=0;i<3;i++){
+      const q=x+d*(6+i*3);
+      box(q,78+reach,3,4,"0C");box(q,81+reach,2,3,"22");box(q,84+reach,1,2,"32");
+     }
+    }else{
+     for(let i=0;i<3;i++)box(x+(6+i*3)*d,81,2,5+i,"06");
+    }
+   }
+  }
+  if(b.kind==="cache"&&!b.broken){
+   box(x-8,y-15,16,15,"07");border(ctx,x-8,y-15,16,15,"17");
+   for(let j=0;j<3;j++)box(x-5+j*5,y-13,1,11,"0F");
+   box(x-8,y-10,16,4,"17");box(x-2,y-11,4,6,"0F");box(x-1,y-10,2,3,"37");
+   if(s.active===2||t%150<26){box(x+5,y-20,1,7,"37");box(x+3,y-17,5,1,"37");}
+  }
+  if(b.kind==="hoist"&&!b.broken){
+   box(x-1,77,2,y-90,"17");box(x,77,b.target-b.x,2,"17");
+   for(const a of [x,b.target-cam]){
+    box(a-4,74,9,9,"0F");border(ctx,a-4,74,9,9,"1C");box(a-1,77,3,3,"37");
+   }
+   box(x-7,y-20,14,14,"0F");border(ctx,x-7,y-20,14,14,"1C");
+   for(let i=0;i<7;i++){box(x-3+i,y-16+i,1,1,"2C");box(x+3-i,y-16+i,1,1,"2C");}
+  }
+  if((b.kind==="hoist"||b.kind==="fall")&&(!b.broken||b.t)){
+   const a=(b.target||b.x)-cam,fall=b.kind==="fall";
+   const h=b.t?Math.max(0,27-b.t):0,Y=88+Math.floor(80*h*h/729);
+   if(!h)for(const k of [-10,10])box(a+k,fall?34:77,1,fall?54:11,"07");
+   const u=a+(b.t>27?Math.round(Math.sin(t*.26)*2):0);
+   box(u-18,Y,36,16,"0F");
+   for(let j=0;j<4;j++){box(u-17,Y+1+j*4,34,3,fall?"07":"17");box(u-14+j*4,Y+1+j*4,11,1,fall?"17":"27");}
+   for(const k of [-11,9])box(u+k,Y,3,16,fall?"06":"0C");
+   if(fall&&b.t){
+    box(a-19,181,38,3,"06");box(a-19,181,Math.ceil(38*(56-b.t)/56),2,"27");
+    for(let k=-1;k<=1;k++)for(let j=0;j<4;j++)box(a+12*k-3+j,Y+18+j,7-2*j,1,"37");
+   }
+  }
+ }
+ for(const q of s.effects)if(q.k==="wood"){
+  const age=22-q.t;
+  for(let i=-4;i<=4;i++)box(q.x-cam+i*age*.55,q.y+HUD-age*(1.3+(i*i%5)*.4)+age*age*.095,2+Math.abs(i)%3,2,i%2?"17":"37");
+ }
+}
+function pen(ctx,x,y,b){
+ const dx=b.t?Math.round(Math.sin(b.t*.55)):0;
+ rect(ctx,x-10,y-27,20,27,"0F");
+ for(const d of [-10,8])rect(ctx,x+d,y-29,2,29,"07");
+ for(let j=0;j<3;j++){
+  rect(ctx,x-10+dx,y-26+j*10,20,5,"07");rect(ctx,x-10+dx,y-26+j*10,20,1,"17");
+  for(const d of [-8,7])rect(ctx,x+d+dx,y-24+j*10,1,1,"37");
+ }
+ for(const d of [-4,1])rect(ctx,x+d+dx,y-19,3,2,b.t?"37":"16");
+ if(b.t){rect(ctx,x-1,y-39,2,5,"27");rect(ctx,x-1,y-32,2,2,"37");}
+}
+function duelSigns(ctx,s){
+ const b=s.enemies.find(e=>e.kind==="scalie");
+ if(!b.alive)return;
+ const x=Math.round(b.x-s.camera),y=b.y+HUD;
+ const cue=b.vault?"VAULT":b.reboundPending?"RETURN":b.tailPending?"SWEEP":
+  b.mode==="wind"?(b.wavePending?"WAVE":b.attackKind==="tail"?"LOW":
+  b.attackKind==="scalie-charge"?(b.reboundUsed?"RETURN":"RUSH"):"FIST"):
+  b.open&&!b.answered?(b.riposte?"RIPOSTE":"OPEN"):b.mode==="hunch"?"BREAK":"";
+ if(cue){
+  const w=cue.length*4+6,xx=Math.max(2,Math.min(W-2-w,x-w/2)),yy=Math.round(y-61);
+  rect(ctx,xx,yy,w,10,"0F");txt(ctx,cue,xx+3,yy+2,b.open?"2C":"37");
+  if(b.open)rect(ctx,xx,yy+9,Math.ceil(w*Math.min(1,b.timer/50)),1,"2C");
+ }
+ if(b.vault){
+  const a=b.vault.to-s.camera;
+  rect(ctx,a-13,182,26,2,"16");
+  for(let j=0;j<3;j++)rect(ctx,x-b.face*(14+j*6),y-19+j*4,5-j,1,"17");
+ }
+ if(b.mode==="wind"&&(b.wavePending||b.attackKind==="scalie-charge"||b.attackKind==="tail")){
+  const reach=b.wavePending?200:b.attackKind==="tail"?35:166;
+  for(let d=16;d<reach;d+=12){
+   const a=x+b.face*d;
+   rect(ctx,a,180,4,1,"17");rect(ctx,a+b.face*2,179,2,3,"27");
+  }
+ }
+}
+function world(ctx,s){const cam=s.camera||0;ctx.save();ctx.beginPath();ctx.rect(0,32,W,192);ctx.clip();const baked=window.OZScenery?.level(ctx,s,s.farm?farmSky:null);if(!baked){backdrop(ctx,cam);
 for(const f of FLOORS){let x=f.a-cam,w=f.b-f.a;if(x+w<0||x>W)continue;let y=f.y+HUD;rect(ctx,x,y,w,2,"17");rect(ctx,x,y+2,w,f.ground?40:5,"07");if(f.ground){for(let yy=y+8;yy<H;yy+=8){rect(ctx,x,yy,w,1,"0F");for(let xx=Math.max(f.a,Math.floor(cam/16)*16);xx<f.b&&xx<cam+W;xx+=16){rect(ctx,xx-cam+(yy%16===0?8:0),yy,1,6,"0F");}}for(let q=Math.max(f.a,Math.floor(cam/37)*37);q<f.b&&q<cam+W;q+=37){rect(ctx,q-cam,y-3,1,3,"1A");rect(ctx,q-cam+1,y-5,1,5,"0B");}}else for(let q=Math.max(f.a,Math.floor(cam/24)*24);q<f.b&&q<cam+W;q+=24)rect(ctx,q-cam,y+3,2,4,"17");}
 for(const l of LADDERS){let x=l.x-cam;if(x<-10||x>W+10)continue;for(let y=l.top+HUD;y<l.bottom+HUD;y+=6)rect(ctx,x-4,y,9,1,"17");rect(ctx,x-5,l.top+HUD,2,l.bottom-l.top,"07");rect(ctx,x+4,l.top+HUD,2,l.bottom-l.top,"07");}
 }
 if(!baked&&s.camera>LEVEL-512){const x0=LEVEL-256-cam,exit=LEVEL-39-cam,boss=s.enemies.find(e=>e.kind==="scalie");drawFrame(ctx,art().frames?.["door/arena/"+(s.bossLocked?"0":"1")],x0,184);drawFrame(ctx,art().frames?.["door/exit/"+(!boss?.alive&&C.count(s)===3?"1":"0")],exit,184);}
 // Draw behind actors, cues, shots, gates and pickups. The playfield clip protects the HUD.
+if(s.farm)farmScene(ctx,s);
 blood(ctx,s,cam);
 for(let c of CHECKS){let x=c.x-cam;if(x>=-16&&x<W+16){if(drawFrame(ctx,art().frames?.["ui/lamp-"+(CHECKS.indexOf(c)<=s.checkIndex?"on":"off")+"/0"],x,184))continue;rect(ctx,x,152,2,32,"17");rect(ctx,x+2,152,13,10,"0B");txt(ctx,"+" ,x+5,154,"37");}}
 if(!window.OZScenery?.gates(ctx,s))for(let b of C.barriers(s)){let x=b.x-cam;if(x<-12||x>W+12)continue;rect(ctx,x-2,63,6,121,"07");rect(ctx,x,63,2,121,"17");for(let yy=70;yy<184;yy+=13){rect(ctx,x-9,yy,16,4,"06");rect(ctx,x-9,yy,16,1,"17");}rect(ctx,x-9,60,16,3,"27");txt(ctx,"X",x-2,56,"27");}
@@ -105,6 +260,7 @@ const warnings=[];
 for(const e of s.enemies||[]){
   const x=e.x-cam,y=e.y+HUD;
   if(x<=-55||x>=W+55||(!e.alive&&!Number.isFinite(e.deathAt)))continue;
+  if(e.pen&&!e.pen.broken){pen(ctx,x,y,e.pen);continue;}
   let [state,t]=monster(s,e);
   if(e.kind==="scalie"&&e.shed&&art().states["scalie/shed-"+state])state="shed-"+state;
   // Keep the skull visible across the ankles during a successful bite.
@@ -136,6 +292,11 @@ if(p){
 if(biting)sprite(ctx,...biting);
 for(let q of s.shots||[]){if(q.kind==="wave"){const x=q.x-cam,y=q.y+HUD;rect(ctx,x-5,y-3,10,5,"06");rect(ctx,x-3,y-5,6,3,"27");rect(ctx,x-1,y-6,2,2,"37");continue;}const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
 for(let e of s.effects||[]){let x=e.x-cam,y=e.y+HUD;if(e.k==="ring")sprite(ctx,"fx","ring",x,y,1,20-e.t);if(e.k==="dust")sprite(ctx,"fx","dust",x,y,1,16-e.t);
+ if(e.k==="counter"){
+  const a=23-e.t;
+  for(let d of [-1,1])for(let i=0;i<4;i++)
+   rect(ctx,x+d*(5+a*.8+i),y+20+i*2-a,4,2,i%2?"2C":"37");
+ }
  if(e.k==="plate-shed"){
   const age=24-e.t;
   for(let j=0;j<6;j++){
@@ -160,11 +321,15 @@ if(s.pipe?.air){
   sprite(ctx,"fx","pipe",x-cam,y+HUD,q.dir,(n-q.air)*.75|0);
 }
 impacts(ctx,s,cam);
+if(s.farm&&s.bossLocked)duelSigns(ctx,s);
 // Keep every live tell above the action, including a jumping survivor.
 for(const e of warnings){
   const lift=e.attackKind==="gouge"?20:0;
   const x=e.x-cam,y=Math.max(HUD,e.y+HUD-TYPES[e.kind].h-10-lift);
   const held=e.mode==="wind"&&e.windHold>0&&e.timer>15;
+  if(e.mode==="wind"&&s.farm){
+   rect(ctx,x-8,y-4,16,2,"07");rect(ctx,x-8,y-4,Math.ceil(16*(1-e.timer/e.windTotal)),2,"27");
+  }
   const ink=held?"37":"27";
   rect(ctx,x-2,y,4,9,"0F");
   rect(ctx,x-1,y+1,2,4,ink);
@@ -279,6 +444,7 @@ function survivor(s){
 function stance(s,e,a){
   const k=e.kind;
   let state=e.mode;
+  if(e.vault)return ["scalie-charge",42-e.vault.t];
   if(!e.alive){
     if(!a.dead){a.dead=true;a.low=k==="rotter"&&s.frame-e.strikeAt<16;}
     return [a.low?"crumple":"death",s.frame-e.deathAt];

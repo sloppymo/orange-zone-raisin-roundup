@@ -74,7 +74,11 @@ function cueName(e){
 function clip(key){const source=window.OZ_ART?.sfx?.[key];if(!source)return null;const src=typeof source==="string"?source:source.src;if(typeof src!=="string")return null;
  if(!clips[key]){const el=new Audio(src);el.preload="auto";el.volume=Math.min(1,.6*(typeof source.gain==="number"?source.gain:1));clips[key]=el;}return clips[key];}
 function onAudioError(e){if(e?.name==="NotAllowedError")audioBlocked=true;}
-function oneShot(key){if(audioBlocked||muted||document.hidden)return;const original=clip(key);if(!original||(playing.size>=18&&key!=="victory"))return;const el=original.cloneNode();el.volume=original.volume;playing.add(el);if(key==="victory"){if(victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);}victoryMusic=el;}let done=()=>{playing.delete(el);if(victoryMusic===el)victoryMusic=null;};el.addEventListener("ended",done,{once:true});el.addEventListener("error",done,{once:true});el.play().catch(e=>{onAudioError(e);done();});}
+function oneShot(key){if(audioBlocked||muted||document.hidden)return;const sample={timber:"pipe-land",beam:"creak",counter:"attack-clyde-2",collapse:"door-lock",returning:"cue-scalie"}[key]||key;
+ const original=clip(sample);if(!original||(playing.size>=18&&key!=="victory"))return;const el=original.cloneNode();el.volume=original.volume;
+ const rate={timber:.73,beam:.64,counter:1.23,collapse:.55,returning:1.38,hit:.94+(s.elapsed%4)*.04}[key];
+ if(rate){el.preservesPitch=false;el.playbackRate=rate;}
+ playing.add(el);if(key==="victory"){if(victoryMusic){victoryMusic.pause();playing.delete(victoryMusic);}victoryMusic=el;}let done=()=>{playing.delete(el);if(victoryMusic===el)victoryMusic=null;};el.addEventListener("ended",done,{once:true});el.addEventListener("error",done,{once:true});el.play().catch(e=>{onAudioError(e);done();});}
 function sound(events){
  if(!audio||audioBlocked||muted||document.hidden)return;
  for(const e of new Set(events.map(cueName)))oneShot(e);
