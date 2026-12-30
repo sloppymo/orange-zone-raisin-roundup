@@ -134,7 +134,7 @@ if(p){
   if(p.inv&&!s.guardActive&&!s.events.includes("parry"))sprite(ctx,"fx","stun",p.x-cam,p.y+HUD-28,1,s.frame);
 }
 if(biting)sprite(ctx,...biting);
-for(let q of s.shots||[]){const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
+for(let q of s.shots||[]){if(q.kind==="wave"){const x=q.x-cam,y=q.y+HUD;rect(ctx,x-5,y-3,10,5,"06");rect(ctx,x-3,y-5,6,3,"27");rect(ctx,x-1,y-6,2,2,"37");continue;}const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
 for(let e of s.effects||[]){let x=e.x-cam,y=e.y+HUD;if(e.k==="ring")sprite(ctx,"fx","ring",x,y,1,20-e.t);if(e.k==="dust")sprite(ctx,"fx","dust",x,y,1,16-e.t);
  if(e.k==="plate-shed"){
   const age=24-e.t;
@@ -164,10 +164,12 @@ impacts(ctx,s,cam);
 for(const e of warnings){
   const lift=e.attackKind==="gouge"?20:0;
   const x=e.x-cam,y=Math.max(HUD,e.y+HUD-TYPES[e.kind].h-10-lift);
+  const held=e.mode==="wind"&&e.windHold>0&&e.timer>15;
+  const ink=held?"37":"27";
   rect(ctx,x-2,y,4,9,"0F");
-  rect(ctx,x-1,y+1,2,4,"27");
-  rect(ctx,x-1,y+7,2,1,"27");
-  if(e.attackKind==="scalie-charge"){const d=e.face;rect(ctx,x+d*6-2,y+3,5,2,"37");rect(ctx,x+d*10-1,y+1,2,6,"27");}
+  rect(ctx,x-1,y+1,2,4,ink);
+  rect(ctx,x-1,y+7,2,1,ink);
+  if(e.attackKind==="scalie-charge"){const d=e.face;rect(ctx,x+d*6-2,y+3,5,2,"37");rect(ctx,x+d*10-1,y+1,2,6,ink);}
 }
 ctx.restore();}
 // A play tick and a paint are not interchangeable. Use core counters for
@@ -219,7 +221,8 @@ function survivor(s){
   if(i===3&&r.special===240)return [special,0];
   if(i===1&&!air&&!p.attack&&now>=a.volley&&now-a.volley<4)return [low?"volley-crouch":"volley",now-a.volley];
   if(r.cast)return i===1&&air?pose("jump",p.vy<-.65?0:p.vy>.8?2:1):[i===1?special:"special",(i===0?39:29)-r.cast];
-  if(p.inv>44&&(!p.attack||age>60-p.inv))return pose("hurt",60-p.inv);
+  const invBase=C.HURT?.inv||60;
+  if(p.inv>invBase-16&&(!p.attack||age>invBase-p.inv))return pose("hurt",invBase-p.inv);
   if(i===3&&low)return ["guard",r.guard?3:Math.min(2,now-a.low)];
   if(i===3&&r.special>228)return [special,240-r.special];
   if(i===2&&r.pipe&&now-a.pickup<8&&(!p.attack||a.pickup>now-age))
@@ -290,12 +293,11 @@ function stance(s,e,a){
   if(k==="scalie"&&e.shedAt!=null&&s.frame-e.shedAt<34)return ["stagger",Math.min(12,s.frame-e.shedAt)];
   if(state==="wind"){
     if(k==="rotter"&&e.attackKind==="scurry"&&e.timer<=13)return ["scurry-hitch",Math.max(0,12-e.timer)];
-    if(e.attackKind==="guard-bash")return ["guard-bash-wind",Math.max(0,26-e.timer)];
-    if(e.attackKind==="tail")return ["tail-wind",Math.max(0,26-e.timer)];
-    if(e.attackKind==="scalie-charge")return ["scalie-charge-wind",Math.max(0,C.SCALIE_CHARGE.wind-e.timer)];
-    // A mob holds the last pose longer. A wounded boss has a shorter tell.
     const move=e.attackKind&&ENEMY_MOVES[k]?.key===e.attackKind?ENEMY_MOVES[k]:null;
-    const duration=move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:TYPES[k].wind;
+    const duration=e.windTotal||(e.attackKind==="guard-bash"?26:e.attackKind==="tail"?26:e.attackKind==="scalie-charge"?C.SCALIE_CHARGE.wind:move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:TYPES[k].wind);
+    if(e.attackKind==="guard-bash")return ["guard-bash-wind",Math.max(0,duration-e.timer)];
+    if(e.attackKind==="tail")return ["tail-wind",Math.max(0,duration-e.timer)];
+    if(e.attackKind==="scalie-charge")return ["scalie-charge-wind",Math.max(0,duration-e.timer)];
     return [move?move.key+"-wind":"wind",Math.max(age,duration-e.timer)];
   }
   if(state==="pounce")return ["pounce",39-e.timer];
