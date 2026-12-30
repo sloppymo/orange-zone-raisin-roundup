@@ -2,6 +2,8 @@
 
 Collect three raisin stashes, defeat the Scalie and reach the exit. Normal is one raid; Endless gets harder each clear.
 
+**Level 2, Dead Freight:** on the title screen press Up or Down to choose it, or press Down then Start after clearing the farm.
+
 **Keyboard:** Arrows move/climb/crouch; X/Space jump; Z attack; Up+Z special; Enter start/pause; F fullscreen; M mute.
 
 **Standard controller:** D-pad or left stick; bottom face button jumps; left or top face button attacks; Up+attack special; Start/Options pauses/confirms. If browser audio is blocked, click Enable sound on the title.

@@ -5,6 +5,9 @@ const C=window.OrangeCore, {W,H,HUD,LEVEL,FLOORS,LADDERS,CHECKS,TYPES,ENEMY_MOVE
 const PAL={"0F":"#000000","07":"#794100","17":"#c37100","16":"#e35100","06":"#a23000","27":"#ffa200","0B":"#306141","0A":"#386d00","0C":"#305182","22":"#5182ff","32":"#a2baff","37":"#ffdba2","3A":"#a2f3a2","03":"#6110a2","2A":"#71f341","1A":"#49aa10","23":"#a271ff","2C":"#61d3e3","04":"#9a2079","05":"#b21030","15":"#db4161","36":"#ffcbba","28":"#ebd320","30":"#ffffff","08":"#495900","1C":"#4192c3","1B":"#49a269"};
 const NAMES=["diego","croc","phil","clyde"], PIPS=["22","2A","03","27"];
 const art=()=>window.OZ_ART||{},images={};
+// Level 2 keeps the core's foe kinds and dresses them in its own sprites and tables.
+const SKIN={zed:"switchman",rotter:"crawler",heavy:"stevedore"};
+const skin=(s,k)=>s.stage===2&&SKIN[k]||k,level=s=>s.stage===2&&C.stage2||C;
 function img(name){let u=art().sheets?.[name];if(typeof u!=="string")return null;if(!images[name]||images[name].uri!==u){const im=new Image();im.src=u;images[name]={uri:u,im};}const im=images[name].im;return im.complete&&im.naturalWidth?im:null;}
 // Wait for each sheet independently. Some browsers can display an image
 // even when decode() rejects. Wait for load/error in that case.
@@ -213,16 +216,16 @@ function duelSigns(ctx,s){
   }
  }
 }
-function world(ctx,s){const cam=s.camera||0;ctx.save();ctx.beginPath();ctx.rect(0,32,W,192);ctx.clip();const baked=window.OZScenery?.level(ctx,s,s.farm?farmSky:null);if(!baked){backdrop(ctx,cam);
+function world(ctx,s){const cam=s.camera||0;ctx.save();ctx.beginPath();ctx.rect(0,32,W,192);ctx.clip();const depot=s.stage===2&&window.OZFreight,baked=depot?depot.level(ctx,s):window.OZScenery?.level(ctx,s,s.farm?farmSky:null);if(!baked){backdrop(ctx,cam);
 for(const f of FLOORS){let x=f.a-cam,w=f.b-f.a;if(x+w<0||x>W)continue;let y=f.y+HUD;rect(ctx,x,y,w,2,"17");rect(ctx,x,y+2,w,f.ground?40:5,"07");if(f.ground){for(let yy=y+8;yy<H;yy+=8){rect(ctx,x,yy,w,1,"0F");for(let xx=Math.max(f.a,Math.floor(cam/16)*16);xx<f.b&&xx<cam+W;xx+=16){rect(ctx,xx-cam+(yy%16===0?8:0),yy,1,6,"0F");}}for(let q=Math.max(f.a,Math.floor(cam/37)*37);q<f.b&&q<cam+W;q+=37){rect(ctx,q-cam,y-3,1,3,"1A");rect(ctx,q-cam+1,y-5,1,5,"0B");}}else for(let q=Math.max(f.a,Math.floor(cam/24)*24);q<f.b&&q<cam+W;q+=24)rect(ctx,q-cam,y+3,2,4,"17");}
 for(const l of LADDERS){let x=l.x-cam;if(x<-10||x>W+10)continue;for(let y=l.top+HUD;y<l.bottom+HUD;y+=6)rect(ctx,x-4,y,9,1,"17");rect(ctx,x-5,l.top+HUD,2,l.bottom-l.top,"07");rect(ctx,x+4,l.top+HUD,2,l.bottom-l.top,"07");}
 }
 if(!baked&&s.camera>LEVEL-512){const x0=LEVEL-256-cam,exit=LEVEL-39-cam,boss=s.enemies.find(e=>e.kind==="scalie");drawFrame(ctx,art().frames?.["door/arena/"+(s.bossLocked?"0":"1")],x0,184);drawFrame(ctx,art().frames?.["door/exit/"+(!boss?.alive&&C.count(s)===3?"1":"0")],exit,184);}
 // Draw behind actors, cues, shots, gates and pickups. The playfield clip protects the HUD.
-if(s.farm)farmScene(ctx,s);
+if(depot)depot.scene(ctx,s);else if(s.farm)farmScene(ctx,s);
 blood(ctx,s,cam);
-for(let c of CHECKS){let x=c.x-cam;if(x>=-16&&x<W+16){if(drawFrame(ctx,art().frames?.["ui/lamp-"+(CHECKS.indexOf(c)<=s.checkIndex?"on":"off")+"/0"],x,184))continue;rect(ctx,x,152,2,32,"17");rect(ctx,x+2,152,13,10,"0B");txt(ctx,"+" ,x+5,154,"37");}}
-if(!window.OZScenery?.gates(ctx,s))for(let b of C.barriers(s)){let x=b.x-cam;if(x<-12||x>W+12)continue;rect(ctx,x-2,63,6,121,"07");rect(ctx,x,63,2,121,"17");for(let yy=70;yy<184;yy+=13){rect(ctx,x-9,yy,16,4,"06");rect(ctx,x-9,yy,16,1,"17");}rect(ctx,x-9,60,16,3,"27");txt(ctx,"X",x-2,56,"27");}
+for(let c of level(s).CHECKS){let x=c.x-cam;if(x>=-16&&x<W+16){if(drawFrame(ctx,art().frames?.["ui/lamp-"+(level(s).CHECKS.indexOf(c)<=s.checkIndex?"on":"off")+"/0"],x,184))continue;rect(ctx,x,152,2,32,"17");rect(ctx,x+2,152,13,10,"0B");txt(ctx,"+" ,x+5,154,"37");}}
+if(!(depot?depot.gates(ctx,s):window.OZScenery?.gates(ctx,s)))for(let b of C.barriers(s)){let x=b.x-cam;if(x<-12||x>W+12)continue;rect(ctx,x-2,63,6,121,"07");rect(ctx,x,63,2,121,"17");for(let yy=70;yy<184;yy+=13){rect(ctx,x-9,yy,16,4,"06");rect(ctx,x-9,yy,16,1,"17");}rect(ctx,x-9,60,16,3,"27");txt(ctx,"X",x-2,56,"27");}
 for(let a of s.stashes||[])if(!a.taken){let x=a.x-cam,y=a.y+HUD;if(sprite(ctx,"raisins","idle",x,y,1,s.frame))continue;rect(ctx,x-6,y-8,13,9,"04");border(ctx,x-6,y-8,13,9,"27");txt(ctx,"R",x-1,y-6,"37");}
 for(let a of s.bonus||[])if(!a.taken){let x=a.x-cam,y=a.y+HUD;if(sprite(ctx,a.kind,"idle",x,y,1,s.frame))continue;rect(ctx,x-3,y-5,7,6,a.kind==="fruit"?"06":a.kind==="cig"?"37":"17");rect(ctx,x,y-7,2,2,"1A");}
 if(s.pipe&&!s.pipe.air){if(!sprite(ctx,"fx","pipe-ground",s.pipe.x-cam,s.pipe.y+HUD,1,0))rect(ctx,s.pipe.x-cam-7,s.pipe.y+HUD-2,14,2,"32");}
@@ -231,7 +234,7 @@ if(s.pipe&&!s.pipe.air){if(!sprite(ctx,"fx","pipe-ground",s.pipe.x-cam,s.pipe.y+
 if(s.ambush){
  const a=s.ambush,x=Math.round(a.x-cam),y=C.GROUND+HUD;
  if(a.edge){
-  if(a.t===0)sprite(ctx,a.kind,"walk",x,y,1,a.walk);
+  if(a.t===0)sprite(ctx,skin(s,a.kind),"walk",x,y,1,a.walk);
   // Fixed rear-edge cue until the body enters; playfield clip reveals
   // its ordinary native-pixel sprite from left to right.
   rect(ctx,2,y-36,7,12,"0F");
@@ -240,7 +243,7 @@ if(s.ambush){
  const age=C.AMBUSH.reveal-a.t,visible=Math.max(3,Math.min(24,Math.floor(age*24/C.AMBUSH.reveal)));
  rect(ctx,x-11,y-3,22,4,"0F");rect(ctx,x-9,y-2,18,1,"07");
  ctx.save();ctx.beginPath();ctx.rect(x-14,y-visible,28,visible);ctx.clip();
- sprite(ctx,a.kind,"walk",x,y+24-visible,a.face,age);
+ sprite(ctx,skin(s,a.kind),"walk",x,y+24-visible,a.face,age);
  ctx.restore();
  // A fixed amber cue is legible against the dark background.
  rect(ctx,x-2,y-36,5,10,"0F");rect(ctx,x-1,y-35,3,5,"37");rect(ctx,x-1,y-28,3,2,"37");
@@ -260,13 +263,13 @@ const warnings=[];
 for(const e of s.enemies||[]){
   const x=e.x-cam,y=e.y+HUD;
   if(x<=-55||x>=W+55||(!e.alive&&!Number.isFinite(e.deathAt)))continue;
-  if(e.pen&&!e.pen.broken){pen(ctx,x,y,e.pen);continue;}
+  if(e.pen&&!e.pen.broken){if(depot)depot.pen(ctx,x,y,e.pen);else pen(ctx,x,y,e.pen);continue;}
   let [state,t]=monster(s,e);
   if(e.kind==="scalie"&&e.shed&&art().states["scalie/shed-"+state])state="shed-"+state;
   // Keep the skull visible across the ankles during a successful bite.
   if(!biting&&e.kind==="rotter"&&(state==="latch"||state==="attack"&&s.drag&&t<4))
-    biting=[e.kind,state,x,y,e.face,t];
-  else sprite(ctx,e.kind,state,x,y,e.face,t);
+    biting=[skin(s,e.kind),state,x,y,e.face,t];
+  else sprite(ctx,skin(s,e.kind),state,x,y,e.face,t);
   if(e.alive&&(e.mode==="wind"||e.mode==="hunch"))warnings.push(e);
 }
 const p=s.p;
@@ -290,7 +293,7 @@ if(p){
   if(p.inv&&!s.guardActive&&!s.events.includes("parry"))sprite(ctx,"fx","stun",p.x-cam,p.y+HUD-28,1,s.frame);
 }
 if(biting)sprite(ctx,...biting);
-for(let q of s.shots||[]){if(q.kind==="wave"){const x=q.x-cam,y=q.y+HUD;rect(ctx,x-5,y-3,10,5,"06");rect(ctx,x-3,y-5,6,3,"27");rect(ctx,x-1,y-6,2,2,"37");continue;}const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
+for(let q of s.shots||[]){if(depot&&depot.shot(ctx,s,q))continue;if(q.kind==="wave"){const x=q.x-cam,y=q.y+HUD;rect(ctx,x-5,y-3,10,5,"06");rect(ctx,x-3,y-5,6,3,"27");rect(ctx,x-1,y-6,2,2,"37");continue;}const shotState=q.kind==="pipe"?"pipe":q.kind==="rib"?"bone":"bullet";if(!sprite(ctx,"fx",shotState,q.x-cam,q.y+HUD,Math.sign(q.v),q.kind==="pipe"?39-q.t:s.frame))rect(ctx,q.x-cam-2,q.y+HUD,q.kind==="pipe"?10:4,2,q.kind==="pipe"?"32":"27");}
 for(let e of s.effects||[]){let x=e.x-cam,y=e.y+HUD;if(e.k==="ring")sprite(ctx,"fx","ring",x,y,1,20-e.t);if(e.k==="dust")sprite(ctx,"fx","dust",x,y,1,16-e.t);
  if(e.k==="counter"){
   const a=23-e.t;
@@ -321,11 +324,11 @@ if(s.pipe?.air){
   sprite(ctx,"fx","pipe",x-cam,y+HUD,q.dir,(n-q.air)*.75|0);
 }
 impacts(ctx,s,cam);
-if(s.farm&&s.bossLocked)duelSigns(ctx,s);
+if(s.farm&&s.bossLocked&&!depot)duelSigns(ctx,s);
 // Keep every live tell above the action, including a jumping survivor.
 for(const e of warnings){
   const lift=e.attackKind==="gouge"?20:0;
-  const x=e.x-cam,y=Math.max(HUD,e.y+HUD-TYPES[e.kind].h-10-lift);
+  const x=e.x-cam,y=Math.max(HUD,e.y+HUD-level(s).TYPES[e.kind].h-10-lift-(e.kind==="conductor"?8:0));
   const held=e.mode==="wind"&&e.windHold>0&&e.timer>15;
   if(e.mode==="wind"&&s.farm){
    rect(ctx,x-8,y-4,16,2,"07");rect(ctx,x-8,y-4,Math.ceil(16*(1-e.timer/e.windTotal)),2,"27");
@@ -442,7 +445,7 @@ function survivor(s){
   return pose("idle",now);
 }
 function stance(s,e,a){
-  const k=e.kind;
+  const k=e.kind,types=level(s).TYPES,moves=level(s).ENEMY_MOVES;
   let state=e.mode;
   if(e.vault)return ["scalie-charge",42-e.vault.t];
   if(!e.alive){
@@ -459,8 +462,9 @@ function stance(s,e,a){
   if(k==="scalie"&&e.shedAt!=null&&s.frame-e.shedAt<34)return ["stagger",Math.min(12,s.frame-e.shedAt)];
   if(state==="wind"){
     if(k==="rotter"&&e.attackKind==="scurry"&&e.timer<=13)return ["scurry-hitch",Math.max(0,12-e.timer)];
-    const move=e.attackKind&&ENEMY_MOVES[k]?.key===e.attackKind?ENEMY_MOVES[k]:null;
-    const duration=e.windTotal||(e.attackKind==="guard-bash"?26:e.attackKind==="tail"?26:e.attackKind==="scalie-charge"?C.SCALIE_CHARGE.wind:move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:TYPES[k].wind);
+    if(k==="conductor")return [e.attackKind+"-wind",age];
+    const move=e.attackKind&&moves[k]?.key===e.attackKind?moves[k]:null;
+    const duration=e.windTotal||(e.attackKind==="guard-bash"?26:e.attackKind==="tail"?26:e.attackKind==="scalie-charge"?C.SCALIE_CHARGE.wind:move?(k==="scalie"&&e.shed?Math.max(24,move.wind-4):move.wind):e.mob?30:k==="scalie"&&(e.hp<=15||e.shed)?24:types[k].wind);
     if(e.attackKind==="guard-bash")return ["guard-bash-wind",Math.max(0,duration-e.timer)];
     if(e.attackKind==="tail")return ["tail-wind",Math.max(0,duration-e.timer)];
     if(e.attackKind==="scalie-charge")return ["scalie-charge-wind",Math.max(0,duration-e.timer)];
@@ -476,6 +480,8 @@ function stance(s,e,a){
       a.broken=k==="scalie"&&!a.strike&&e.hunchDamage>=3;
       a.latch=k==="rotter"&&a.strike&&s.drag===60;
     }
+    // The Conductor holds each recovery pose for as long as it can be punished.
+    if(k==="conductor"){const t=(e.strikeSpan||40)-e.timer;return a.strike==="wrench"?t<16?["wrench",t]:["recover",t-16]:a.strike==="steam"?t<26?["steam",t]:["idle",t]:a.strike?[a.strike,t]:["recover",t];}
     if(a.dodge)return ["evade",24-e.timer];
     if(a.broken&&age<18)return ["stagger",age];
     if(a.strike){
@@ -507,9 +513,9 @@ const BLOWS={
 };
 // Barrel tips for the two-tick muzzle cue.
 const BARRELS={attack:15,"attack-walk":15,"attack-air":15,"attack-crouch":16,"attack-brace":16,"attack-hip":14,"attack-walk-hip":14,"attack-air-hip":14};
-const CHEST={rotter:-12,zed:-12,hunter:-7,heavy:-15,shriek:-10,scalie:-14};
+const CHEST={rotter:-12,zed:-12,hunter:-7,heavy:-15,shriek:-10,scalie:-14,conductor:-24};
 // Where the body really is at chest height, front and back. Scalie's hit box reaches well past its picture.
-const EDGE={rotter:[3,3],zed:[4,4],hunter:[3,6],heavy:[7,11],shriek:[2,5],scalie:[4,11]};
+const EDGE={rotter:[3,3],zed:[4,4],hunter:[3,6],heavy:[7,11],shriek:[2,5],scalie:[4,11],conductor:[13,13]};
 function nextSwing(a,s,i,bare){
   const start=s.elapsed;
   if(i===1)return {start,shot:Math.max(0,s.roster[1].burstShots-1)};
@@ -593,7 +599,7 @@ function blood(ctx,s,cam){
 }
 // Which way the blow travels, how high it lands and what it leaves behind.
 function strike(s,e,lost,flesh){
-  const p=s.p,away=e.hitDir||Math.sign(e.x-p.x)||p.face,x=e.x-away*EDGE[e.kind][away===e.face?1:0],y=e.y+CHEST[e.kind];
+  const p=s.p,away=e.hitDir||Math.sign(e.x-p.x)||p.face,x=e.x-away*EDGE[e.kind][away===e.face?1:0],y=e.y+(s.stage===2&&e.kind==="rotter"?-7:CHEST[e.kind]);
   const melee=s.active!==1&&s.events.includes("attack");
   let [lift,k]=melee&&BLOWS[NAMES[s.active]]?.[history.get(p)?.swing?.state]||
     [0,s.events.includes("pipe-land")?"thud":s.active===3?"punch":"puncture"];
@@ -640,7 +646,7 @@ function monster(s,e){
   wound(s,e,a);
   // The stance always runs, so its own ages stay right underneath an injury.
   const pose=stance(s,e,a),w=a.wound;
-  const show=(st,start)=>{const def=art().states[k+"/"+st],t=now-start;return def&&t>=0&&t<def.ticks?[st,t]:null;};
+  const show=(st,start)=>{const def=art().states[skin(s,k)+"/"+st],t=now-start;return def&&t>=0&&t<def.ticks?[st,t]:null;};
   if(!e.alive)return pose;
   if(a.block!=null&&(e.mode==="guard"||k==="scalie"&&e.mode==="idle")){
     const held=show(e.mode==="guard"?"guard-hit":"block",a.block);
@@ -658,6 +664,8 @@ function monster(s,e){
   // Warnings are never covered. The one exception is a bullet that has just stopped the wind-up:
   // the core changes mode on the next tick, but the threat is already over.
   else if(e.mode==="wind")hurt=e.stun&&!e.interrupted&&k!=="heavy"&&k!=="scalie"&&w.state;
+  // A bare-headed, dazed Conductor keeps that picture; a standing flinch would put his cap back.
+  if(k==="conductor"&&pose[0]==="crash")hurt=null;
   if(!hurt){a.wound=null;return pose;}
   return show(hurt,w.start)||pose;
 }
@@ -698,12 +706,12 @@ function menu(ctx,s,pause=false){rect(ctx,0,0,256,224,"0F");center(ctx,pause?(s.
 function bark(ctx,s){let b=s.bark;if(!b)return;rect(ctx,0,188,256,36,"0F");rect(ctx,0,188,256,1,"16");drawFrame(ctx,art().frames?.["ui/bark-box/0"],0,188);portrait(ctx,b.who,4,190,true);let text=b.text.slice(0,Math.floor(b.age/2));let lines=[];while(text.length){let at=text.length<=26?text.length:text.lastIndexOf(" ",26);if(at<=0)at=26;lines.push(text.slice(0,at));text=text.slice(at).trimStart();}lines.slice(0,2).forEach((l,i)=>{if(art().text)art().text(ctx,l,44,198+i*12,null,"screen");else txt(ctx,l,44,195+i*14,"37",1,8);});}
 function screenBackground(ctx,mode){const spec=art().screens?.[mode];const im=spec&&img(spec.bg);if(!im)return false;ctx.drawImage(im,0,0,256,224);return spec;}
 function drawScreenLines(ctx,s,spec){for(const l of spec.lines||[]){let t=l.t.replaceAll("{day}",String(s.day||12));if(s.endless){if(s.mode==="mission"&&t==="STAGE 1")t="ROUND "+s.round;if(s.mode==="victory"){if(t==="STAGE CLEAR!")t="ROUND "+s.round+" CLEAR!";if(t==="SCALIE DEFEATED")t="NEXT: ROUND "+Math.min(9999,s.round+1);if(t==="PRESS START")t=s.endRaidConfirm?"START TO END RUN":"START TO CONTINUE";}if(s.mode==="gameover"&&t==="THE HORDE WON")t="ROUNDS CLEARED "+(s.round-1);}if(art().text&&art().textWidth){const w=art().textWidth(t,l.font);art().text(ctx,t,Math.floor((W-w)/2),l.y,art().ink?.[l.ink]||art().ink?.text,l.font);}else center(ctx,t,l.y);}}
-function draw(ctx,s){ctx.imageSmoothingEnabled=false;rect(ctx,0,0,256,224,"0F");if(window.OZScenery?.screen(ctx,s))return;switch(s.mode){case "title":{const spec=screenBackground(ctx,"title");if(spec){drawScreenLines(ctx,s,spec);rect(ctx,45,185,166,23,"0F");center(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",188,"16");center(ctx,"LEFT / RIGHT TO CHANGE",200,"37");break;}backdrop(ctx,0);rect(ctx,0,0,256,106,"0F");center(ctx,"ORANGE",29,"06",4);center(ctx,"ORANGE",26,"16",4);center(ctx,"ZONE",55,"06",4);center(ctx,"ZONE",52,"16",4);center(ctx,"FARMYARD RAID",101,"37",1);rect(ctx,0,182,256,42,"0F");center(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",184,"16");center(ctx,"LEFT / RIGHT TO CHANGE",196,"37");center(ctx,"PRESS START",212,"27");break;}
+function draw(ctx,s){ctx.imageSmoothingEnabled=false;rect(ctx,0,0,256,224,"0F");if(window.OZFreight?.screen(ctx,s))return;if(window.OZScenery?.screen(ctx,s))return;switch(s.mode){case "title":{const spec=screenBackground(ctx,"title");if(spec){drawScreenLines(ctx,s,spec);rect(ctx,45,185,166,23,"0F");center(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",188,"16");center(ctx,"LEFT / RIGHT TO CHANGE",200,"37");break;}backdrop(ctx,0);rect(ctx,0,0,256,106,"0F");center(ctx,"ORANGE",29,"06",4);center(ctx,"ORANGE",26,"16",4);center(ctx,"ZONE",55,"06",4);center(ctx,"ZONE",52,"16",4);center(ctx,"FARMYARD RAID",101,"37",1);rect(ctx,0,182,256,42,"0F");center(ctx,s.endless?"ENDLESS RAID":"NORMAL RAID",184,"16");center(ctx,"LEFT / RIGHT TO CHANGE",196,"37");center(ctx,"PRESS START",212,"27");break;}
 case "mission":{const spec=screenBackground(ctx,"mission");if(spec){drawScreenLines(ctx,s,spec);center(ctx,"PRESS START",205,"27");break;}border(ctx,12,12,232,200,"17");center(ctx,s.endless?"ROUND "+s.round:"STAGE 1",28,"27",2);center(ctx,"FARMYARD RAID",53,"37",2);center(ctx,"COLLECT 3 RAISIN STASHES",105);center(ctx,"DEFEAT THE SCALIE",119);center(ctx,"REACH THE EXIT",145,"17");center(ctx,"PRESS START",201,"27");break;}
 case "select":menu(ctx,s);break;case "pause":menu(ctx,s,true);break;
 case "gameover":center(ctx,"GAME OVER",48,"16",3);center(ctx,s.endless?"ROUNDS CLEARED "+(s.round-1):"THE HORDE WON",103);center(ctx,"PRESS START TO RETRY",182);break;
 case "victory":center(ctx,s.endless?"ROUND "+s.round+" CLEAR!":"STAGE CLEAR!",32,"27",2);center(ctx,"RAISINS 3/3",65,"37",2);center(ctx,s.endless?"NEXT: ROUND "+Math.min(9999,s.round+1):"SCALIE DEFEATED",100);if(s.endless)center(ctx,s.endRaidConfirm?"END RUN? UP TO CANCEL":"DOWN TO END RUN",112,"17");for(let i=0;i<4;i++)if(!s.roster[i].dead)portrait(ctx,i,22+i*60,138);center(ctx,s.endless?(s.endRaidConfirm?"START TO END RUN":"START TO CONTINUE"):"PRESS START",202,"17");break;
 default:world(ctx,s);hud(ctx,s);if(s.noticeT&&s.notice&&!s.bark){let n=s.notice;rect(ctx,0,208,256,16,"0F");center(ctx,n,213,"37");}bark(ctx,s);if(s.mode==="death"){rect(ctx,0,77,256,18,"0F");center(ctx,ROSTER[s.active].name+" IS DOWN.",82,"27",2);}}}
 // pose() reports the survivor picture chosen for the current tick. Read-only, for QA: it draws nothing and changes no game object.
-window.OrangeRender={draw,ready,observe,showArtError,pose:s=>survivor(s).slice()};
+window.OrangeRender={draw,ready,observe,showArtError,sprite,pose:s=>survivor(s).slice()};
 })();

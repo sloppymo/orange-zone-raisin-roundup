@@ -2,6 +2,8 @@
 "use strict";
 const C=window.OrangeCore,canvas=document.querySelector("#game"),ctx=canvas.getContext("2d",{alpha:false});
 let s=C.create(), keys={}, manual=false,muted=false,acc=0,last=0,step=1000/60, audio=null;const clips={};const playing=new Set();let victoryMusic=null,padWasActive=false,audioBlocked=false,legacyPadIndex=null;
+// ?stage=2 opens the title with Dead Freight already chosen; Up or Down still returns to the farm.
+if(C.stage2&&/[?#&]stage=2(?![0-9])/.test(location.href))s.stage=2;
 const bindings={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyX:"jump",Space:"jump",KeyZ:"attack",Enter:"start",Escape:"start",Digit1:"select0",Digit2:"select1",Digit3:"select2",Digit4:"select3"};
 const controls=document.querySelector("#release-controls"),soundButton=document.querySelector("#enable-sound"),fullButton=document.querySelector("#fullscreen");
 const shell=document.querySelector("#shell"),gameFrame=document.querySelector("#game-frame"),touchLeft=document.querySelector("#touch-left"),touchRight=document.querySelector("#touch-right"),dpad=document.querySelector("#dpad"),touchSound=document.querySelector("#touch-sound");
